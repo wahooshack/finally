@@ -38,7 +38,7 @@ The user runs a single start script. A browser opens to `http://localhost:8000`.
 - **Professional, data-dense layout**: inspired by Bloomberg/trading terminals — every pixel earns its place
 - **Responsive but desktop-first**: optimized for wide screens, functional on tablet
 - **Acceptance baseline**: functional at 1024 × 768 (tablet landscape), optimized for 1440 × 900 and larger. All controls support keyboard operation with visible focus and accessible labels. Gains, losses, connection states, and action outcomes include text or symbols alongside color.
-- **Local access**: this unauthenticated, single-user app is published on the host loopback interface only. Network-accessible deployment is a separate scope requiring access controls.
+- **Local access**: this unauthenticated, single-user app is published on the host loopback interface only. Network-accessible deployment is a separate scope requiring access controls. Requests whose `Host` is not `localhost` or `127.0.0.1` (any port) are rejected with 400, and POST/DELETE requests carrying an `Origin` that differs from the request's own host are rejected with 403, so web pages on other origins cannot drive the app.
 
 ### Color Scheme
 - Accent Yellow: `#ecad0a`
@@ -91,7 +91,7 @@ The user runs a single start script. A browser opens to `http://localhost:8000`.
 finally/
 ├── frontend/                 # Next.js TypeScript project (static export)
 ├── backend/                  # FastAPI uv project (Python)
-│   └── db/                   # Schema definitions, seed data, init logic
+│   └── app/db/               # Schema definitions, seed data, init logic
 ├── planning/                 # Project-wide documentation for agents
 │   ├── PLAN.md               # This document
 │   └── ...                   # Additional agent reference docs
@@ -112,7 +112,7 @@ finally/
 
 - **`frontend/`** is a self-contained Next.js project. It knows nothing about Python. It talks to the backend via `/api/*` endpoints and `/api/stream/*` SSE endpoints. Internal structure is up to the Frontend Engineer agent.
 - **`backend/`** is a self-contained uv project with its own `pyproject.toml`. It owns all server logic including database initialization, schema, seed data, API routes, SSE streaming, market data, and LLM integration.
-- **`backend/db/`** contains schema SQL definitions and seed logic.
+- **`backend/app/db/`** contains schema SQL definitions and seed logic.
 - **`db/`** at the top level holds `finally.db` for local runs. In Docker the database lives in a named volume mounted at `/app/db`.
 - **`planning/`** contains project-wide documentation, including this plan. All agents reference files here as the shared contract.
 - **`test/`** contains Playwright E2E tests. Unit tests live within `frontend/` and `backend/` respectively.
@@ -132,6 +132,10 @@ MASSIVE_API_KEY=
 
 # Optional: Set to "true" for deterministic mock LLM responses (testing)
 LLM_MOCK=false
+
+# Optional: SQLite file path. Defaults to db/finally.db in the project root. Keep it
+# out of .env: the Docker image sets /app/db/finally.db and --env-file would override it
+# DB_PATH=
 ```
 
 ### Behavior
@@ -157,11 +161,11 @@ The core market data subsystem exists in `backend/app/market/`; `planning/MARKET
 
 The existing core does not yet support the rules below. Make these changes and update the existing market tests to match:
 
-- **`PriceUpdate` / `PriceCache.update()`**: stop rounding prices (currently `round(price, 2)`); round only for display. Replace the single `timestamp` with `quoted_at` (source time) and `fetched_at` (backend receipt time); keep `timestamp` as a derived alias of `quoted_at` for the SSE payload.
+- **`PriceUpdate` / `PriceCache.update()`**: prices are already stored unrounded; also stop rounding the derived `change` and `change_percent`, and round only for display. Replace the single `timestamp` with `quoted_at` (source time) and `fetched_at` (backend receipt time); keep `timestamp` as a derived alias of `quoted_at` for the SSE payload.
 - **Session baseline**: add a baseline store in `PriceCache`, keyed by ticker, set on the first valid price and not cleared by `remove()`.
 - **Data sources**: the simulator sets `quoted_at = fetched_at =` its tick time. The Massive client passes the provider's quote time as `quoted_at`. Both report failures so the backend can derive `feed_status` (`starting`, `healthy`, `degraded`).
-- **Clock**: freshness checks read time through one injectable clock function so tests can control quote age.
-- **`stream.py`**: build the `APIRouter` inside `create_stream_router()` (it is currently module-level, so repeated calls register duplicate routes). Add the named `feed_status` event, the 15-second heartbeat, and the once-a-second status recompute described below.
+- **Clock**: freshness checks and all server timestamps and cutoffs (`added_at`, `executed_at`, `recorded_at`, `created_at`, the history window) read time through one injectable clock function so tests can control them.
+- **`stream.py`**: the router is already built per call. Add the named `feed_status` event, the 15-second heartbeat, and the once-a-second status recompute described below.
 
 ### Integration Rules
 
@@ -171,7 +175,7 @@ The existing core does not yet support the rules below. Make these changes and u
 
 ### Quote Lifecycle and Freshness
 
-- Trade outcomes by ticker state. "Tracked" means watched or held; only tracked tickers receive quotes. Any trade whose quote is stale or unavailable is rejected with 400 (`quote_stale` / `quote_unavailable`), whatever the ticker state.
+- Trade outcomes by ticker state. "Tracked" means watched or held; only tracked tickers receive quotes. Any trade whose quote is stale or unavailable is rejected with 400 (`quote_stale` / `quote_unavailable`). Checks run in this order and the first failure is the outcome: request identity, ticker state (`not_tracked`, or `insufficient_shares` for a sell of a ticker that is not held), quote freshness, then cash/shares.
 
   | Ticker state | Buy (fresh quote) | Sell (fresh quote) |
   |---|---|---|
@@ -186,7 +190,7 @@ The existing core does not yet support the rules below. Make these changes and u
 - Trades reject unavailable or stale quotes with 400. Inside the trade transaction, capture one immutable quote, recheck freshness, and use its price throughout the fill; never read a second execution price or await provider work inside that transaction.
 - Valuations retain every holding. For stale quotes, expose the last price as indicative with status `stale`; for missing quotes, use null price and null derived values. Aggregate valuation status is `unavailable` if any holding lacks a quote, otherwise `stale` if any is stale, otherwise `fresh` (cash-only portfolios are fresh). `total_value` and total profit are null unless all holdings are fresh; never substitute zero or silently omit a holding.
 - Extend SSE quote entries with the REST quote fields from Section 8 while preserving the existing numeric Unix-seconds `timestamp` as a legacy alias for source time. Recompute status at least once a second and emit status transitions even without a price/cache-version change. Send a heartbeat every 15 seconds. Feed status (`starting`, `healthy`, `degraded`) describes provider/subscription condition independently of browser SSE connectivity.
-- **`feed_status` event**: a named SSE event, sent first on every connection (before any quotes, even with no tracked tickers) and again whenever any of its fields changes. Payload: `{"feed_status": "healthy", "market_mode": "simulator", "session_id": "<uuid>", "state_version": 3, "chat_sequence": 12}`. `state_version` is the committed `users_profile.state_version`; `chat_sequence` is the highest committed `chat_messages.sequence` (0 when empty), raised by chat journal writes as well as finalization. Read both during the once-a-second recompute. This event lets every open tab detect backend restarts and changes committed by other tabs.
+- **`feed_status` event**: a named SSE event, sent first on every connection (before any quotes, even with no tracked tickers) and again whenever any of its fields changes. Payload: `{"feed_status": "healthy", "market_mode": "simulator", "session_id": "<uuid>", "state_version": 3, "chat_revision": 12}`. `state_version` is the committed `users_profile.state_version`; `chat_revision` is the committed `users_profile.chat_revision`, raised by every chat journal write, including action outcomes and finalization. Read both during the once-a-second recompute. This event lets every open tab detect backend restarts and changes committed by other tabs.
 - Reconcile subscriptions from committed watchlist ∪ positions at startup, after mutations, and every 5 seconds. Retry failed additions/removals on that loop, expose degraded feed status, and rebuild from database state after restart. Never roll back a committed trade because a subscription update failed.
 
 ### Simulator Restarts
@@ -201,7 +205,7 @@ Keep the existing simulator reset behavior, but assign each backend lifetime a n
 
 A FastAPI lifespan hook runs `CREATE TABLE IF NOT EXISTS` for all tables and seeds default data if the user profile is missing. No separate migration step; a fresh Docker volume starts with a clean, seeded database automatically.
 
-The database path is `db/finally.db` relative to the project root locally, and `/app/db/finally.db` in the container.
+The database path comes from `DB_PATH`. It defaults to `db/finally.db` relative to the project root locally; the Docker image sets it to `/app/db/finally.db`.
 
 ### Schema
 
@@ -211,6 +215,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `user_id` TEXT PRIMARY KEY (default: `"default"`)
 - `cash_balance` REAL (default: `10000.0`)
 - `state_version` INTEGER (default: `0`; incremented on every committed portfolio/watchlist mutation)
+- `chat_revision` INTEGER (default: `0`; incremented in the same transaction as every chat journal write, startup recovery included)
 - `created_at` TEXT (ISO timestamp)
 
 **watchlist** — Tickers the user is watching
@@ -240,7 +245,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `executed_at` TEXT (ISO timestamp)
 - UNIQUE `(user_id, request_id, action_id)`
 
-**portfolio_snapshots** — Portfolio value over time. Record immediately after startup registration, then every 30 seconds, including null-valued gaps when quotes are not fresh. Record an additional snapshot on the first transition to a fully priced portfolio so startup need not wait for the timer. Read cash/positions consistently and capture one quote set per snapshot.
+**portfolio_snapshots** — Portfolio value over time. Record immediately after startup registration, then every 30 seconds, including null-valued gaps when quotes are not fresh. Record an additional snapshot on the first transition to a fully priced portfolio, once per backend session, so startup need not wait for the timer. Read cash/positions consistently and capture one quote set per snapshot.
 - `id` TEXT PRIMARY KEY (UUID)
 - `user_id` TEXT (default: `"default"`)
 - `session_id` TEXT
@@ -293,7 +298,7 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
 ### Default Seed Data
 
 - One user profile: `user_id="default"`, `cash_balance=10000.0`
-- Ten watchlist entries: AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX
+- Ten watchlist entries: AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX, with `added_at` 1 ms apart so they keep this order
 
 ---
 
@@ -310,6 +315,7 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
 | GET | `/api/portfolio` | Cash balance, total value, positions (ticker, quantity, avg cost, current price, unrealized P&L, P&L %) |
 | POST | `/api/portfolio/trade` | Execute a trade: `{request_id, ticker, quantity, side}` |
 | GET | `/api/portfolio/history` | Portfolio value snapshots from the last 24 hours (for P&L chart) |
+| GET | `/api/portfolio/trades` | Latest 50 trades, newest first |
 
 ### Watchlist
 | Method | Path | Description |
@@ -423,7 +429,9 @@ After a full sell, `position` is null. Watchlist mutations return `{request_id, 
 }
 ```
 
-`GET /api/chat` returns `{messages: [...]}` containing the latest 50 messages by `sequence`, displayed in ascending sequence order. Each entry has `id`, `sequence`, `request_id`, `role`, `content`, `status`, `actions`, and `created_at`. User entries have null status/actions; assistant entries contain the status/action results from Section 9, including failed requests. For example, a persisted provider failure is:
+`GET /api/portfolio/trades` returns `{state_version, trades: [...]}`: the latest 50 trades by `(executed_at, id)` descending, each with the fields of `trade` in the trade response. It is empty before the first trade and includes manual and chat trades.
+
+`GET /api/chat` returns `{chat_revision, messages: [...]}`, with `chat_revision` read consistently with the messages, containing the latest 50 messages by `sequence`, displayed in ascending sequence order. Each entry has `id`, `sequence`, `request_id`, `role`, `content`, `status`, `actions`, and `created_at`. User entries have null status/actions; assistant entries contain the status/action results from Section 9, including failed requests. For example, a persisted provider failure is:
 
 ```json
 {
@@ -543,17 +551,18 @@ A single-page application with a dense, terminal-inspired layout. Component arch
 - **Portfolio heatmap** — treemap where each rectangle is a position, sized by portfolio weight, colored by P&L (green = profit, red = loss). Cash is not included. With no positions, show a placeholder message.
 - **P&L chart** — total portfolio value in USD from `/api/portfolio/history`, with a $10,000 reference line, explicit gaps for invalid valuations, and labeled session/reset boundaries (Section 7)
 - **Positions table** — ticker, quantity, avg cost, current price, unrealized P&L, P&L % (`pnl_percent`)
+- **Trade history** — latest trades from `GET /api/portfolio/trades`: time, ticker, side, quantity, price, total. With no trades, show a placeholder message.
 - **Trade bar** — ticker field, quantity field, buy button, sell button. Market orders, instant fill. Errors shown inline.
-- **AI chat panel** — docked/collapsible sidebar. Loads history from `GET /api/chat` on page load. Message input, scrolling conversation, loading indicator while waiting. Trade executions, watchlist changes and errors shown inline.
+- **AI chat panel** — docked/collapsible sidebar. Loads history from `GET /api/chat` on page load. Message input, scrolling conversation, loading indicator while waiting. Trade executions, watchlist changes and errors shown inline. A few fixed starter prompts are shown while the conversation is empty; choosing one fills the input without sending it.
 - **Header** — portfolio total value (updating live), SSE connection indicator, separate feed condition/source-age cue, cash balance
 
 ### Data Flow
 
-- Fetch `/api/portfolio` and `/api/watchlist` on load, and re-fetch after every trade, watchlist change, or chat response with actions.
-- Keep tabs in sync through the `feed_status` event (Section 6), which arrives on every (re)connection. If its `session_id` differs from the one applied, clear quote/chart caches and refetch portfolio, watchlist, and history. If its `state_version` is higher than the applied one, refetch portfolio and watchlist. If its `chat_sequence` differs from the latest loaded message, refetch `/api/chat`.
+- Fetch `/api/portfolio`, `/api/portfolio/trades` and `/api/watchlist` on load, and re-fetch after every trade, watchlist change, or chat response with actions.
+- Keep tabs in sync through the `feed_status` event (Section 6), which arrives on every (re)connection. If its `session_id` differs from the one applied, clear quote/chart caches and refetch portfolio, watchlist, and history. If its `state_version` is higher than the applied one, refetch portfolio, trades and watchlist. If its `chat_revision` differs from the latest loaded one, refetch `/api/chat`.
 - Live total value is computed on the frontend: `cash + Σ(quantity × latest SSE price)`, only when every holding has a fresh quote. Apply Section 6 null/stale rules to totals, P&L, tables, and chart gaps. If any holding cannot be freshly valued, replace treemap sizing with a stale/unavailable placeholder and keep all holdings visible in the table; do not present a partial allocation as a complete one.
 - Poll `/api/portfolio/history` every 30 seconds to match the snapshot cadence.
-- Ignore a portfolio/watchlist response whose `state_version` is lower than the one already applied for that resource. Keep SSE quotes in a separate cache and value holdings against the latest quote. Quote-age timers must transition to stale even when SSE is disconnected.
+- Ignore a portfolio/trades/watchlist response whose `state_version` is lower than the one already applied for that resource. Keep SSE quotes in a separate cache and value holdings against the latest quote. Quote-age timers must transition to stale even when SSE is disconnected.
 - Generate each mutation's UUID once per user action. Disable the initiating control while pending. On a network error, retry once with the same ID; do not persist pending IDs across reload. Render returned chat action results, then refresh portfolio/watchlist.
 - If a selected ticker leaves the watchlist but is still held, retain its chart; otherwise select the first watchlist ticker, then first holding, or show an empty chart. Missing quotes show a waiting state and disable trading for that symbol; stale quotes show their age and disable trading. Server validation remains authoritative.
 - Bound each frontend price-series buffer to 1,000 points per displayed ticker, discard buffers for symbols neither watched nor held, and cap retained symbol buffers at 100 with least-recently-used eviction. Keep at most the last 50 chat messages rendered and enforce the 4,000-character input bound with a visible counter/error. Session percentage always comes from the backend baseline, not the bounded chart buffer.

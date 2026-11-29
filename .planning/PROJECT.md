@@ -36,6 +36,8 @@ All of PLAN.md is v1:
 - [ ] Dark terminal frontend: watchlist, charts, heatmap, P&L, positions, trade bar, chat, header (PLAN 2, 10)
 - [ ] Multi-tab sync, restart detection and stale-state handling in the UI (PLAN 6, 10)
 - [ ] Keyboard operation, visible focus, text cues alongside color, functional at 1024 x 768 (PLAN 2)
+- [ ] Trade history panel and chat starter prompts (PLAN 8, 10)
+- [ ] Host and Origin checks (PLAN 2)
 - [ ] Single Docker container, named volume, loopback port, start/stop scripts (PLAN 11)
 - [ ] Backend and frontend unit tests, deterministic Playwright E2E, clean-container smoke check (PLAN 12)
 
@@ -56,7 +58,7 @@ All of PLAN.md is v1:
 
 - Brownfield: only the market data core exists. There is no FastAPI app, database, frontend, Docker, scripts, `.env.example`, `.dockerignore` or E2E suite yet.
 - `planning/MARKET_DATA_SUMMARY.md` lists what the core does and what remains. `planning/MARKET_DATA_DESIGN.md` has implementation guidance, with code, for the remaining market work. Other files in `planning/` are reference material.
-- PLAN 6 still lists unrounded prices and the per-call router as required changes; both are already done. The "Still to do" item in the summary about pinning 3.13 is done (`backend/.python-version`).
+- PLAN.md was amended on 2026-11-29 (see Key Decisions). The "Still to do" item in the market summary about pinning 3.13 is done (`backend/.python-version`).
 - `pyproject.toml` still says `requires-python >=3.12` and ruff `py312`; PLAN requires 3.13.
 - A `.env` with `OPENROUTER_API_KEY` exists at the project root (gitignored).
 - Host: Windows 11, Docker 29, Node 24.
@@ -83,6 +85,11 @@ All of PLAN.md is v1:
 | UI contract (`/gsd-ui-phase`) before the first frontend phase | PLAN.md fixes colors and contents but not the exact look | — Pending |
 | One manual live OpenRouter chat check required | Mock mode cannot prove the real provider path | — Pending |
 | Massive mode not verified live; scripts run on Windows only | Simulator is the default; Windows is the available host | — Pending |
+| Add `chat_revision` to `users_profile` and `feed_status` | `chat_sequence` could not signal chat completion to other tabs | — Pending |
+| PLAN.md corrections: check order, `DB_PATH`, `backend/app/db`, seed order, one clock, one first-priced snapshot per session | Resolve contradictions before the schema exists | — Pending |
+| Host and Origin checks in v1 | A web page on another origin could otherwise drive the local app | — Pending |
+| Trade history panel and starter prompts in v1 | User request beyond the original PLAN | — Pending |
+| Pin LiteLLM exactly, re-check at install | Compromised releases reported on PyPI in 2026 | — Pending |
 | Skip GSD codebase map | Existing code is small and already documented | — Pending |
 
 ## Evolution
