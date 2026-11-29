@@ -1,0 +1,106 @@
+# FinAlly (Finance Ally)
+
+## What This Is
+
+FinAlly is a visually stunning AI-powered trading workstation that streams live market data, lets one user trade a simulated $10,000 portfolio, and includes an LLM chat assistant that analyzes positions and executes trades on the user's behalf. It looks and feels like a modern Bloomberg terminal with an AI copilot. It is the capstone of an agentic AI coding course, built entirely by coding agents, and runs as one local Docker container for students and demos.
+
+**Source of truth:** `planning/PLAN.md` is the contract for all product behavior. This file tracks execution and does not restate every rule. If the two disagree, PLAN.md wins.
+
+## Core Value
+
+The live trading loop plus AI copilot works end to end: prices stream, trades execute correctly, and the AI really executes trades and reports what actually happened.
+
+## Requirements
+
+### Validated
+
+Existing in `backend/app/market/` (101 tests pass, run 2026-11-29):
+
+- ✓ One `MarketDataSource` interface over two sources, chosen by `MASSIVE_API_KEY` — existing
+- ✓ Correlated GBM simulator that prices any ticker — existing
+- ✓ Massive REST poller with price fallback chain and free-plan end-of-day mode (tested with fakes only) — existing
+- ✓ Thread-safe `PriceCache` with unrounded storage and validation of price, timestamp and ordering — existing
+- ✓ SSE router `/api/stream/prices`, built per `create_stream_router()` call, sending the full price map on cache changes — existing (the router is not yet mounted in an app)
+
+### Active
+
+All of PLAN.md is v1:
+
+- [ ] Market integration: `quoted_at`/`fetched_at`, injectable clock, freshness predicate, session baseline, `feed_status` event, heartbeat, subscription reconciliation (PLAN 6)
+- [ ] FastAPI app, lifespan, health endpoint, SQLite schema, seed and WAL transactions (PLAN 7, 8)
+- [ ] Watchlist read, add and remove, with live prices (PLAN 6, 8)
+- [ ] Market-order trading with atomic transactions and per-ticker-state outcomes (PLAN 6, 7, 8)
+- [ ] Portfolio valuation, snapshots and history with stale/unavailable rules (PLAN 6, 7, 8)
+- [ ] Idempotent mutations through client request IDs (PLAN 7)
+- [ ] AI chat with structured outputs, auto-executed actions, journaling and startup recovery (PLAN 7, 9)
+- [ ] Dark terminal frontend: watchlist, charts, heatmap, P&L, positions, trade bar, chat, header (PLAN 2, 10)
+- [ ] Multi-tab sync, restart detection and stale-state handling in the UI (PLAN 6, 10)
+- [ ] Keyboard operation, visible focus, text cues alongside color, functional at 1024 x 768 (PLAN 2)
+- [ ] Single Docker container, named volume, loopback port, start/stop scripts (PLAN 11)
+- [ ] Backend and frontend unit tests, deterministic Playwright E2E, clean-container smoke check (PLAN 12)
+
+### Out of Scope
+
+- Login, multi-user access control — single-user local app
+- Network-accessible deployment — needs a separate access-control design; bind to loopback only
+- Limit orders, order book, partial fills, fees — market orders only keeps portfolio math simple
+- WebSockets and chat token streaming — one-way SSE and whole JSON responses are enough
+- Multiple backend workers — one worker owns the cache, feed, reconciler and snapshot task
+- Price history endpoint — charts show data accumulated since page load
+- Second charting library — Lightweight Charts plus a hand-rolled treemap
+- Database migration step — `CREATE TABLE IF NOT EXISTS` at startup
+- Live verification of Massive mode before v1 — not chosen; fakes cover it, a known limitation
+- Running the macOS/Linux scripts on a real host before v1 — written to spec but only Windows is verified
+
+## Context
+
+- Brownfield: only the market data core exists. There is no FastAPI app, database, frontend, Docker, scripts, `.env.example`, `.dockerignore` or E2E suite yet.
+- `planning/MARKET_DATA_SUMMARY.md` lists what the core does and what remains. `planning/MARKET_DATA_DESIGN.md` has implementation guidance, with code, for the remaining market work. Other files in `planning/` are reference material.
+- PLAN 6 still lists unrounded prices and the per-call router as required changes; both are already done. The "Still to do" item in the summary about pinning 3.13 is done (`backend/.python-version`).
+- `pyproject.toml` still says `requires-python >=3.12` and ruff `py312`; PLAN requires 3.13.
+- A `.env` with `OPENROUTER_API_KEY` exists at the project root (gitignored).
+- Host: Windows 11, Docker 29, Node 24.
+- Preferred delivery order: live terminal in the browser first (watchlist streaming simulated prices in the dark UI), then trading, then AI.
+
+## Constraints
+
+- **Tech stack**: FastAPI on Python 3.13 with `uv`; Next.js TypeScript static export; SQLite; Tailwind; Lightweight Charts; SSE via `EventSource` — fixed by PLAN.md
+- **LLM**: LiteLLM via OpenRouter, `openrouter/openai/gpt-oss-120b` on Cerebras with structured outputs; use the cerebras skill — fixed by PLAN.md
+- **Deployment**: one container, one port (8000), one worker, published on 127.0.0.1 only — the app is unauthenticated
+- **Security**: secrets only at runtime through `--env-file`; `.env` never enters the build context
+- **Correctness**: no provider, LLM or subscription call inside a write transaction; one execution per intended action
+- **Code style**: simple, incremental, short modules, latest library APIs, no defensive programming, no emojis, `uv run` / `uv add` only — user's global rules
+- **Debugging**: reproduce and prove the root cause before fixing — user's global rules
+- **Visual**: dark theme with accent yellow `#ecad0a`, blue `#209dd7`, purple `#753991`; text or symbols alongside color
+
+## Key Decisions
+
+| Decision | Rationale | Outcome |
+|----------|-----------|---------|
+| All of PLAN.md is v1 | Its completion criteria define done | — Pending |
+| PLAN.md outranks `.planning/` | One stable contract, fewer restated rules | — Pending |
+| Live terminal first, then trading, then AI | Something visible early, grown in vertical slices | — Pending |
+| UI contract (`/gsd-ui-phase`) before the first frontend phase | PLAN.md fixes colors and contents but not the exact look | — Pending |
+| One manual live OpenRouter chat check required | Mock mode cannot prove the real provider path | — Pending |
+| Massive mode not verified live; scripts run on Windows only | Simulator is the default; Windows is the available host | — Pending |
+| Skip GSD codebase map | Existing code is small and already documented | — Pending |
+
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
+---
+*Last updated: 2026-11-29 after initialization*
