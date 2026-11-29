@@ -135,11 +135,69 @@ PLAN 12 completion criteria are met, the live OpenRouter check (CHAT-10) is done
 
 ## Traceability
 
-Filled in during roadmap creation.
+Each requirement maps to exactly one phase: where its last clause can first be observed.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| MKT-01 | Phase 1 | Pending |
+| MKT-02 | Phase 2 | Pending |
+| MKT-03 | Phase 1 | Pending |
+| MKT-04 | Phase 1 | Pending |
+| MKT-05 | Phase 2 | Pending |
+| PLAT-01 | Phase 1 | Pending |
+| PLAT-02 | Phase 6 | Pending |
+| PLAT-03 | Phase 1 | Pending |
+| PLAT-04 | Phase 3 | Pending |
+| PLAT-05 | Phase 2 | Pending |
+| PLAT-06 | Phase 2 | Pending |
+| PLAT-07 | Phase 2 | Pending |
+| WATCH-01 | Phase 1 | Pending |
+| WATCH-02 | Phase 2 | Pending |
+| WATCH-03 | Phase 3 | Pending |
+| WATCH-04 | Phase 1 | Pending |
+| WATCH-05 | Phase 2 | Pending |
+| WATCH-06 | Phase 3 | Pending |
+| TRADE-01 | Phase 3 | Pending |
+| TRADE-02 | Phase 3 | Pending |
+| TRADE-03 | Phase 3 | Pending |
+| TRADE-04 | Phase 3 | Pending |
+| TRADE-05 | Phase 6 | Pending |
+| TRADE-06 | Phase 5 | Pending |
+| PORT-01 | Phase 3 | Pending |
+| PORT-02 | Phase 3 | Pending |
+| PORT-03 | Phase 4 | Pending |
+| PORT-04 | Phase 4 | Pending |
+| PORT-05 | Phase 4 | Pending |
+| CHAT-01 | Phase 5 | Pending |
+| CHAT-02 | Phase 5 | Pending |
+| CHAT-03 | Phase 5 | Pending |
+| CHAT-04 | Phase 6 | Pending |
+| CHAT-05 | Phase 5 | Pending |
+| CHAT-06 | Phase 6 | Pending |
+| CHAT-07 | Phase 6 | Pending |
+| CHAT-08 | Phase 5 | Pending |
+| CHAT-09 | Phase 5 | Pending |
+| CHAT-10 | Phase 5 | Pending |
+| UI-01 | Phase 5 | Pending |
+| UI-02 | Phase 1 | Pending |
+| UI-03 | Phase 6 | Pending |
+| UI-04 | Phase 2 | Pending |
+| UI-05 | Phase 3 | Pending |
+| UI-06 | Phase 7 | Pending |
+| UI-07 | Phase 6 | Pending |
+| DEL-01 | Phase 1 | Pending |
+| DEL-02 | Phase 7 | Pending |
+| DEL-03 | Phase 1 | Pending |
+| TEST-01 | Phase 6 | Pending |
+| TEST-02 | Phase 4 | Pending |
+| TEST-03 | Phase 7 | Pending |
+| TEST-04 | Phase 7 | Pending |
+
+**Coverage:**
+- v1 requirements: 53 total
+- Mapped to phases: 53
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-11-29*
-*Last updated: 2026-11-29 after initial definition*
+*Last updated: 2026-11-29 after roadmap creation*
