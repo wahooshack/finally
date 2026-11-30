@@ -40,7 +40,7 @@ key-files:
 key-decisions:
   - "The root content-type check in the smoke script compares a captured value instead of piping into grep -q"
 
-requirements-completed: []
+requirements-completed: [DEL-01, DEL-03, WATCH-01, WATCH-04, UI-02, PLAT-01, PLAT-03, MKT-01, MKT-03, MKT-04]
 
 coverage:
   - id: D1
