@@ -40,3 +40,57 @@ body {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* Watchlist price flash (WATCH-04). The row script sets data-flash and the snap class, forces a
+   reflow and removes snap, so tint and triangle snap on and then fade over 500 ms. */
+.price-cell {
+  transition: background-color 500ms ease-out;
+}
+
+.price-cell.snap {
+  transition: none;
+}
+
+.price-cell[data-status]:not([data-status="fresh"]) {
+  color: var(--color-muted);
+}
+
+.tick {
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+
+.price-cell.snap[data-flash="up"] {
+  background-color: var(--color-flash-up);
+}
+
+.price-cell.snap[data-flash="down"] {
+  background-color: var(--color-flash-down);
+}
+
+.price-group:has(.price-cell.snap[data-flash="up"]) .tick-up,
+.price-group:has(.price-cell.snap[data-flash="down"]) .tick-down {
+  opacity: 1;
+  transition: none;
+}
+
+/* Reduced motion: tint and triangle show while data-flash is set and vanish without fading. */
+@media (prefers-reduced-motion: reduce) {
+  .price-cell,
+  .tick {
+    transition: none;
+  }
+
+  .price-cell[data-flash="up"] {
+    background-color: var(--color-flash-up);
+  }
+
+  .price-cell[data-flash="down"] {
+    background-color: var(--color-flash-down);
+  }
+
+  .price-group:has(.price-cell[data-flash="up"]) .tick-up,
+  .price-group:has(.price-cell[data-flash="down"]) .tick-down {
+    opacity: 1;
+  }
+}

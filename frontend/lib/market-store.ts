@@ -1,0 +1,64 @@
+import { useCallback, useSyncExternalStore } from "react";
+import type { QuoteFrame, WatchlistItem } from "./types";
+
+export interface Store<T> {
+  get: () => T;
+  set: (value: T) => void;
+  subscribe: (listener: () => void) => () => void;
+}
+
+/** A tiny external store, so 2 Hz quote frames never pass through React state. */
+export function createStore<T>(initial: T): Store<T> {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      value = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+/** Read primitives derived from several stores; re-render only when the selected value changes. */
+export function useStores<S>(stores: Pick<Store<unknown>, "subscribe">[], select: () => S): S {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const offs = stores.map((store) => store.subscribe(listener));
+      return () => offs.forEach((off) => off());
+    },
+    stores,
+  );
+  return useSyncExternalStore(subscribe, select, select);
+}
+
+/** Read one store through a selector that returns a primitive. */
+export function useStore<T, S>(store: Store<T>, selector: (value: T) => S): S {
+  return useStores([store], () => selector(store.get()));
+}
+
+/** The latest stream frame; each frame replaces the whole value. */
+export const quotesStore = createStore<QuoteFrame>({});
+
+/** Shared one-second clock in epoch milliseconds, so aging rows turn Stale without messages. */
+export const clockStore = createStore(Date.now());
+
+/** Start the shared clock; returns the function that stops it. */
+export function startClock(): () => void {
+  clockStore.set(Date.now());
+  const id = setInterval(() => clockStore.set(Date.now()), 1000);
+  return () => clearInterval(id);
+}
+
+/** Add REST quotes only for tickers the stream has not delivered, so a late answer never overwrites a newer quote. */
+export function seedQuotes(current: QuoteFrame, items: WatchlistItem[]): QuoteFrame {
+  const seeded = { ...current };
+  for (const item of items) {
+    seeded[item.ticker] ??= { ...item, timestamp: null };
+  }
+  return seeded;
+}
