@@ -2,30 +2,39 @@
 
 from __future__ import annotations
 
-import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True, slots=True)
 class PriceUpdate:
-    """Immutable snapshot of a single ticker's price at a point in time."""
+    """Immutable snapshot of a single ticker's latest quote.
+
+    quoted_at is the source time and fetched_at the backend receipt time on the
+    cache clock, both Unix seconds. Derived values are never rounded.
+    """
 
     ticker: str
     price: float
     previous_price: float
-    timestamp: float = field(default_factory=time.time)  # Unix seconds
+    quoted_at: float
+    fetched_at: float
+
+    @property
+    def timestamp(self) -> float:
+        """Legacy alias of quoted_at for the SSE payload."""
+        return self.quoted_at
 
     @property
     def change(self) -> float:
         """Absolute price change from previous update."""
-        return round(self.price - self.previous_price, 4)
+        return self.price - self.previous_price
 
     @property
     def change_percent(self) -> float:
-        """Percentage change from previous update."""
+        """Previous-tick change in percentage points (5 means 5%)."""
         if self.previous_price == 0:
             return 0.0
-        return round((self.price - self.previous_price) / self.previous_price * 100, 4)
+        return (self.price - self.previous_price) / self.previous_price * 100
 
     @property
     def direction(self) -> str:

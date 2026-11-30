@@ -158,8 +158,8 @@ class MassiveDataSource(MarketDataSource):
         # Tickers removed while the request was in flight must not be re-cached
         current = set(self._tickers)
         processed = 0
-        for ticker, (price, timestamp) in quotes.items():
-            if ticker in current and self._cache.update(ticker=ticker, price=price, timestamp=timestamp):
+        for ticker, (price, quoted_at) in quotes.items():
+            if ticker in current and self._cache.update(ticker=ticker, price=price, quoted_at=quoted_at):
                 processed += 1
         logger.debug("Massive poll: updated %d/%d tickers", processed, len(tickers))
 

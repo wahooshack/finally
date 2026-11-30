@@ -3,22 +3,24 @@
 from __future__ import annotations
 
 import math
-import time
+import uuid
+from dataclasses import replace
 from threading import Lock
 
+from .clock import Clock, system_clock
 from .models import PriceUpdate
 
 MAX_PRICE = 1e9
 MAX_FUTURE_SKEW = 5.0  # seconds a source timestamp may run ahead of the clock
 
 
-def is_valid_quote(price: float, timestamp: float, now: float) -> bool:
-    """True if a price/timestamp pair may enter the cache."""
+def is_valid_quote(price: float, quoted_at: float, now: float) -> bool:
+    """True if a price/source-time pair may enter the cache."""
     return (
         math.isfinite(price)
         and 0 < price <= MAX_PRICE
-        and math.isfinite(timestamp)
-        and timestamp <= now + MAX_FUTURE_SKEW
+        and math.isfinite(quoted_at)
+        and quoted_at <= now + MAX_FUTURE_SKEW
     )
 
 
@@ -27,36 +29,53 @@ class PriceCache:
 
     Writers: SimulatorDataSource or MassiveDataSource (one at a time).
     Readers: SSE streaming endpoint, portfolio valuation, trade execution.
+    One clock stamps every receipt time. Each cache is one session with its own
+    session_id and session baselines (first valid price per ticker).
     """
 
-    def __init__(self) -> None:
+    def __init__(self, clock: Clock = system_clock) -> None:
+        self._clock = clock
+        self.session_id = str(uuid.uuid4())
         self._prices: dict[str, PriceUpdate] = {}
+        self._baselines: dict[str, float] = {}  # never cleared by remove()
         self._lock = Lock()
         self._version: int = 0  # Monotonically increasing; bumped on every update
 
-    def update(self, ticker: str, price: float, timestamp: float | None = None) -> PriceUpdate | None:
-        """Record a new price for a ticker. Returns the created PriceUpdate, or None if rejected.
+    def now(self) -> float:
+        """The cache clock: stamps receipts and supplies the time of freshness checks."""
+        return self._clock()
 
-        Rejects non-finite, non-positive or oversized prices, non-finite or future
-        timestamps, and quotes older than the cached one; a rejection leaves the cache
-        and version unchanged. Prices are stored unrounded. On the first update for a
-        ticker, previous_price == price (direction='flat').
+    def update(
+        self, ticker: str, price: float, quoted_at: float | None = None
+    ) -> PriceUpdate | None:
+        """Record a quote. Returns the stored PriceUpdate, or None if rejected.
+
+        quoted_at is the source time and defaults to the clock; fetched_at is the
+        clock reading that validated the quote. Rejects non-finite, non-positive or
+        oversized prices, non-finite or more than 5 s future source times, and quotes
+        older than the held one; a rejection changes nothing. A quote with the same
+        source time is accepted: with the same price only fetched_at moves.
         """
-        now = time.time()
-        ts = now if timestamp is None else timestamp
-        if not is_valid_quote(price, ts, now):
+        now = self._clock()
+        source_time = now if quoted_at is None else quoted_at
+        if not is_valid_quote(price, source_time, now):
             return None
         with self._lock:
             prev = self._prices.get(ticker)
-            if prev and ts < prev.timestamp:
+            if prev and source_time < prev.quoted_at:
                 return None
-            update = PriceUpdate(
-                ticker=ticker,
-                price=price,
-                previous_price=prev.price if prev else price,
-                timestamp=ts,
-            )
+            if prev and source_time == prev.quoted_at and price == prev.price:
+                update = replace(prev, fetched_at=now)
+            else:
+                update = PriceUpdate(
+                    ticker=ticker,
+                    price=price,
+                    previous_price=prev.price if prev else price,
+                    quoted_at=source_time,
+                    fetched_at=now,
+                )
             self._prices[ticker] = update
+            self._baselines.setdefault(ticker, price)
             self._version += 1
             return update
 
@@ -74,6 +93,11 @@ class PriceCache:
         """Convenience: get just the price float, or None."""
         update = self.get(ticker)
         return update.price if update else None
+
+    def baseline(self, ticker: str) -> float | None:
+        """First valid price of the ticker in this session, or None."""
+        with self._lock:
+            return self._baselines.get(ticker)
 
     def remove(self, ticker: str) -> None:
         """Remove a ticker from the cache; bumps the version only if it was present."""
