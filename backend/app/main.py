@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.health import create_health_router
 from app.api.watchlist import create_watchlist_router
-from app.db.core import default_db_path, init_db, read_tracked_tickers
+from app.db.core import default_db_path, init_db, read_stream_state, read_tracked_tickers
 from app.market import PriceCache, create_market_data_source, create_stream_router
 from app.market.clock import Clock, system_clock
 from app.market.service import MarketData
@@ -32,6 +32,9 @@ def create_app(
     async def read_tracked() -> set[str]:
         return await asyncio.to_thread(read_tracked_tickers, path)
 
+    async def read_state() -> dict:
+        return await asyncio.to_thread(read_stream_state, path)
+
     market = MarketData(cache, source_factory(cache), read_tracked)
 
     @asynccontextmanager
@@ -44,7 +47,7 @@ def create_app(
             await market.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.include_router(create_stream_router(cache))
+    app.include_router(create_stream_router(market, read_state))
     app.include_router(create_watchlist_router(market, path))
     app.include_router(create_health_router(market))
     if STATIC_DIR.is_dir():
