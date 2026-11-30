@@ -1,0 +1,41 @@
+/** PLAN section 8 REST and SSE contract types. */
+
+export type QuoteStatus = "fresh" | "stale" | "unavailable";
+export type FeedStatus = "starting" | "healthy" | "degraded";
+export type MarketMode = "simulator" | "massive";
+export type Direction = "up" | "down" | "flat";
+
+export interface Quote {
+  price: number | null;
+  quoted_at: string | null;
+  fetched_at: string | null;
+  status: QuoteStatus;
+  session_id: string;
+  session_baseline: number | null;
+  session_change_percent: number | null;
+  previous_price: number | null;
+  change: number | null;
+  change_percent: number | null;
+  direction: Direction | null;
+}
+
+export interface WatchlistItem extends Quote {
+  ticker: string;
+  added_at: string;
+}
+
+export interface WatchlistResponse {
+  state_version: number;
+  feed_status: FeedStatus;
+  items: WatchlistItem[];
+}
+
+export type QuoteFrame = Record<string, Quote & { ticker: string; timestamp: number | null }>;
+
+export interface FeedEvent {
+  feed_status: FeedStatus;
+  market_mode: MarketMode;
+  session_id: string;
+  state_version: number;
+  chat_revision: number;
+}

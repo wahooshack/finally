@@ -1,46 +1,40 @@
-"use client";
+import { Header } from "../components/Header";
+import { NotAvailableYet } from "../components/NotAvailableYet";
+import { Panel } from "../components/Panel";
+import { WatchlistPanel } from "../components/WatchlistPanel";
 
-import { useEffect, useState } from "react";
-
-type Item = { ticker: string; price: number | null };
-type Prices = Record<string, number>;
-
-const priceFormat = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-export default function Page() {
-  const [items, setItems] = useState<Item[]>([]);
-  const [prices, setPrices] = useState<Prices>({});
-
-  useEffect(() => {
-    fetch("/api/watchlist")
-      .then((r) => r.json())
-      .then((body) => setItems(body.items));
-    const source = new EventSource("/api/stream/prices");
-    source.onmessage = (e) => {
-      const quotes: Record<string, { price: number }> = JSON.parse(e.data);
-      setPrices(Object.fromEntries(Object.entries(quotes).map(([t, q]) => [t, q.price])));
-    };
-    return () => source.close();
-  }, []);
-
+/** A framed panel that shows the shared placeholder line. */
+function Placeholder({ title, id, className }: { title: string; id: string; className?: string }) {
   return (
-    <main>
-      <ul>
-        {items.map(({ ticker, price }) => {
-          const live = prices[ticker] ?? price;
-          return (
-            <li key={ticker} data-testid={`watchlist-row-${ticker}`}>
-              <span>{ticker}</span>{" "}
-              <span data-testid={`price-${ticker}`}>
-                {live === null || live === undefined ? "Waiting" : priceFormat.format(live)}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </main>
+    <Panel title={title} id={id} className={className}>
+      <NotAvailableYet />
+    </Panel>
+  );
+}
+
+/** The final page grid (D-01). Below 1440 x 900 the chat is a 40px rail and the center scrolls (D-04). */
+export default function Page() {
+  return (
+    <div className="grid h-dvh min-w-[1024px] grid-rows-[40px_minmax(0,1fr)] gap-2 p-2">
+      <Header />
+      <main className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_40px] gap-2 full:grid-cols-[320px_minmax(0,1fr)_320px]">
+        <div className="flex min-h-0 flex-col gap-2">
+          <WatchlistPanel />
+          <Placeholder title="Trade" id="trade" className="h-28 shrink-0" />
+        </div>
+        <div className="min-h-0 overflow-y-auto" data-testid="center-column">
+          <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
+            <Placeholder title="Chart" id="chart" className="col-span-2" />
+            <Placeholder title="Heatmap" id="heatmap" />
+            <Placeholder title="P&L" id="pnl" />
+            <Placeholder title="Positions" id="positions" className="col-span-2 full:col-span-1" />
+            <Placeholder title="Trades" id="trades" className="col-span-2 full:col-span-1" />
+          </div>
+        </div>
+        <Panel title="AI Chat" id="chat" rail>
+          <NotAvailableYet display="hidden full:flex" />
+        </Panel>
+      </main>
+    </div>
   );
 }
