@@ -43,14 +43,14 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The header shows connection state, feed condition and source age separately, and the connection goes to reconnecting and back to connected when the backend stops and returns, without a page reload
   4. A start on an empty volume has the full schema and seed data, repeated starts change nothing, and `/api/health` reports market mode, feed status and session ID
   5. The app is published only on 127.0.0.1:8000 with data in a named volume, the image contains no `.env`, and `.env.example` documents every variable
-**Plans**: 1/10 plans executed
+**Plans**: 2/10 plans executed
 
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md — Walking skeleton scaffold: hygiene, Python 3.13, locks approved before install
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-02-PLAN.md — Walking skeleton: schema decision, then ten live tickers from an empty database to the browser
+- [x] 01-02-PLAN.md — Walking skeleton: schema decision, then ten live tickers from an empty database to the browser
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — Container recipe, `.env.example`, smoke script, early container proof
@@ -213,7 +213,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Live Watchlist | 1/10 | In Progress | - |
+| 1. Live Watchlist | 2/10 | In Progress | - |
 | 2. Interactive Terminal | 0/TBD | Not started | - |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
