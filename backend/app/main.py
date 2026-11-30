@@ -14,6 +14,7 @@ from app.api.watchlist import create_watchlist_router
 from app.db.core import default_db_path, init_db, read_tracked_tickers
 from app.market import PriceCache, create_market_data_source, create_stream_router
 from app.market.clock import Clock, system_clock
+from app.market.service import MarketData
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 
@@ -27,22 +28,25 @@ def create_app(
     """Build the app: database startup, market source, routers, then the static page last."""
     path = db_path or default_db_path()
     cache = PriceCache(clock)
-    source = source_factory(cache)
+
+    async def read_tracked() -> set[str]:
+        return await asyncio.to_thread(read_tracked_tickers, path)
+
+    market = MarketData(cache, source_factory(cache), read_tracked)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await asyncio.to_thread(init_db, path, int(clock() * 1000))
-        tracked = await asyncio.to_thread(read_tracked_tickers, path)
-        await source.start(sorted(tracked))
+        await market.start()
         try:
             yield
         finally:
-            await source.stop()
+            await market.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(create_stream_router(cache))
-    app.include_router(create_watchlist_router(cache, path))
-    app.include_router(create_health_router())
+    app.include_router(create_watchlist_router(market, path))
+    app.include_router(create_health_router(market))
     if STATIC_DIR.is_dir():
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
     return app

@@ -34,7 +34,18 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 
 - **`quotes.py`** — `quote_fields(snapshot, ticker)` (the 11 shared REST/SSE fields) and `sse_entry` (adds `ticker` and numeric `timestamp`).
 
-- **`MarketDataSource`** — Abstract interface implemented by `SimulatorDataSource` and `MassiveDataSource`. Lifecycle: `start(tickers)` -> `add_ticker()` / `remove_ticker()` -> `stop()`.
+- **`MarketDataSource`** — Abstract interface implemented by `SimulatorDataSource` and `MassiveDataSource`. Lifecycle: `start(tickers)` -> `add_ticker()` / `remove_ticker()` -> `stop()`; `add_ticker` is also allowed before `start()`. Two status fields:
+  - `market_mode` (class attribute): `"simulator"` or `"massive"`.
+  - `feed_status` (abstract property): `starting` before the first success, `healthy` after a good step or poll (a poll with no tickers is healthy and calls nothing), `degraded` after a failed one, healthy again after the next success. The Massive 403 that switches to end-of-day mode is not a failure by itself.
+
+- **`MarketData(cache, source, read_tracked)`** (`service.py`) — The one object routes and the stream use. `read_tracked` is an async no-argument function returning the watchlist and position tickers; `start()` awaits it and starts the source with them, so held tickers are tracked. Properties `session_id`, `market_mode`, `feed_status`; `snapshot()`, `tickers(snap)` (source tickers united with quoted ones), `statuses(snap)`, `sse_payload(snap)`. It reads memory only and holds no clock; the reconcile loop, nudge and quote capture are later phases.
+
+### App and routes
+
+`create_app(*, db_path, clock, source_factory)` (`main.py`) builds one `PriceCache(clock)`, wraps the source from `source_factory(cache)` in `MarketData`, starts and stops it in the lifespan after `init_db`, and mounts the static page last.
+
+- `GET /api/health` — exactly `status`, `market_mode`, `feed_status`, `session_id`; reads memory only, so it answers while a write transaction is held.
+- `GET /api/watchlist` — `state_version`, `feed_status` and items in `(added_at, ticker)` order, each with `ticker`, `added_at` and the 11 shared quote fields (null before a quote).
 
 - **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`.
 

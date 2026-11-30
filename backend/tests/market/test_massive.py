@@ -17,6 +17,7 @@ from app.market.massive_client import (
     extract_quote,
     session_close_ts,
 )
+from tests.manual_clock import ManualClock
 
 
 def _make_snapshot(ticker: str, price: float, timestamp_ns: int) -> TickerSnapshot:
@@ -366,6 +367,85 @@ class TestMassiveFallbacks:
         assert source.get_tickers() == ["MSFT"]
         assert "AAPL" not in cache
         assert cache.get_price("MSFT") == 410.0
+
+
+@pytest.mark.asyncio
+class TestMassiveFeedStatus:
+    """Feed status follows the outcome of the last poll."""
+
+    @staticmethod
+    def _source(clock=None, tickers=("AAPL",)):
+        cache = PriceCache(clock) if clock else PriceCache()
+        source = MassiveDataSource(api_key="test-key", price_cache=cache)
+        source._tickers = list(tickers)
+        source._client = MagicMock()
+        return source, cache
+
+    async def test_market_mode(self):
+        assert MassiveDataSource.market_mode == "massive"
+
+    async def test_starting_until_first_poll_completes(self):
+        source, _ = self._source()
+        assert source.feed_status == "starting"
+
+    async def test_healthy_after_good_poll(self):
+        source, _ = self._source()
+        snaps = [_make_snapshot("AAPL", 190.5, 1707580800_000_000_000)]
+        with patch.object(source, "_fetch_snapshots", return_value=snaps):
+            await source._poll_once()
+        assert source.feed_status == "healthy"
+
+    async def test_healthy_after_poll_with_no_tickers_and_no_call(self):
+        source, _ = self._source(tickers=())
+        with patch.object(source, "_fetch_snapshots") as fetch:
+            await source._poll_once()
+        fetch.assert_not_called()
+        assert source.feed_status == "healthy"
+
+    async def test_failed_poll_degrades_and_next_good_poll_recovers(self):
+        source, _ = self._source()
+        with patch.object(source, "_fetch_snapshots", side_effect=Exception("network")):
+            await source._poll_once()
+        assert source.feed_status == "degraded"
+
+        snaps = [_make_snapshot("AAPL", 190.5, 1707580800_000_000_000)]
+        with patch.object(source, "_fetch_snapshots", return_value=snaps):
+            await source._poll_once()
+        assert source.feed_status == "healthy"
+
+    async def test_bad_response_other_than_not_authorized_degrades(self):
+        source, _ = self._source()
+        error = BadResponse('{"status":"ERROR","message":"server"}')
+        with patch.object(source, "_fetch_snapshots", side_effect=error):
+            await source._poll_once()
+        assert source.feed_status == "degraded"
+
+    async def test_not_authorized_switch_is_not_degraded_by_itself(self):
+        source, _ = self._source()
+        source._client = FakeEodClient("2000-01-01")
+        await source._poll_once()
+        assert source._eod_mode
+        assert source.feed_status == "starting"
+
+    async def test_failure_in_eod_mode_degrades(self):
+        source, _ = self._source()
+        source._eod_mode = True
+        with patch.object(source, "_fetch_eod", side_effect=Exception("network")):
+            await source._poll_once()
+        assert source.feed_status == "degraded"
+
+    async def test_failed_poll_does_not_move_fetched_at(self):
+        clock = ManualClock()
+        source, cache = self._source(clock)
+        snaps = [_make_snapshot("AAPL", 190.5, int((clock() - 2) * 1e9))]
+        with patch.object(source, "_fetch_snapshots", return_value=snaps):
+            await source._poll_once()
+        fetched_at = cache.get("AAPL").fetched_at
+
+        clock.advance(10)
+        with patch.object(source, "_fetch_snapshots", side_effect=Exception("network")):
+            await source._poll_once()
+        assert cache.get("AAPL").fetched_at == fetched_at
 
 
 class TestSessionClose:
