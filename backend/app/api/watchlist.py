@@ -7,21 +7,23 @@ from pathlib import Path
 from fastapi import APIRouter
 
 from app.db.core import read_watchlist
-from app.market.cache import PriceCache
+from app.market.quotes import quote_fields
+from app.market.service import MarketData
 
 
-def create_watchlist_router(cache: PriceCache, db_path: Path) -> APIRouter:
-    """Create the watchlist router bound to the price cache and database path."""
+def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
+    """Create the watchlist router bound to the market and database path."""
     router = APIRouter(prefix="/api", tags=["watchlist"])
 
     @router.get("/watchlist")
     def get_watchlist() -> dict:
-        """Return the watchlist in order with the latest cached price (null before a quote)."""
+        """Return the watchlist in order, each row with the shared quote fields."""
         state_version, rows = read_watchlist(db_path)
+        snap = market.snapshot()
         items = [
-            {"ticker": ticker, "added_at": added_at, "price": cache.get_price(ticker)}
+            {"ticker": ticker, "added_at": added_at, **quote_fields(snap, ticker)}
             for ticker, added_at in rows
         ]
-        return {"state_version": state_version, "items": items}
+        return {"state_version": state_version, "feed_status": market.feed_status, "items": items}
 
     return router
