@@ -248,7 +248,7 @@ FastAPI app (one uvicorn worker, PID 1 in container)
   /api/health ----------------------> MarketData.market_mode / feed_status / session_id
   /api/watchlist -------------------> db.read_watchlist (BEGIN..COMMIT snapshot) + market.quote_fields
   /api/stream/prices (SSE generator, per connection)
-     1. feed_status event (retry:1000)     <- MarketData + db.read_state
+     1. feed_status event (retry:1000)     <- MarketData + read_state()
      2. loop every 0.5 s:
           quotes frame when cache.version changed OR any status changed (1 s recompute, market clock)
           feed_status event when any field changed (1 s read_state, wall time)
@@ -338,7 +338,7 @@ One module-level `EventSource` owner (not per component; StrictMode double-invok
 **Why:** proven: `iso_ms(base + i * 0.001)` truncates and collided or reordered for 50 of 200,000 random bases. **Avoid:** take `int(clock() * 1000)` once and format `ms + i` with an integer helper.
 
 ### Pitfall 6: StaticFiles shadows API 404s and fails when the folder is absent
-**Why:** proven: `/api/nope` returned an HTML 404; `StaticFiles` raises at construction when the directory is missing. PLAT-04 JSON 404 is Phase 3, so Phase 1 only needs to not crash: mount last, absolute path, skip when absent. The Phase 7 smoke test must assert the main page exists.
+**Why:** proven: `/api/nope` returned an HTML 404; `StaticFiles` raises at construction when the directory is missing. CORRECTED at plan time: ROADMAP Phase 1 "Also builds" includes the JSON 404 and JSON errors (first part of PLAT-04, plan 01-08; it completes in Phase 3). For the static mount itself: mount last, absolute path, skip when absent. The Phase 7 smoke test must assert the main page exists.
 
 ### Pitfall 7: Next dev writes `AGENTS.md`
 **Why:** proven: `next dev` generated `AGENTS.md` in the project ("Generated AGENTS.md for AI agents"). **Avoid:** `agentRules: false` in `next.config.ts` (typed, proven to suppress it), or commit the file knowingly.
@@ -581,13 +581,16 @@ export function effectiveStatus(server: "fresh"|"stale"|"unavailable", quotedAt:
 | A9 | `uvicorn` 0.55 (registry newer than the locked 0.40) keeps the same shutdown behavior | Decision 2 | Re-run the stop test if the lock moves |
 | A10 | `ghcr.io/astral-sh/uv:0.13.10` copy-from works (tag exists, image not pulled) | Dockerfile | Pin another tag |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does the first plan keep the existing stream (ROADMAP) or go straight to stream v2?**
    - Known: the ROADMAP walking skeleton uses the existing `create_stream_router(price_cache)`; stream v2 and the four test rewrites follow.
    - Recommendation: follow the ROADMAP (skeleton first), so the old stream tests stay green until the stream-v2 commit rewrites them together.
+   - RESOLVED (plan-phase): as recommended. 01-02 mounts the existing stream; 01-08 rewrites the stream and its tests together.
 2. **Non-root user or root?** Recommendation: non-root with `chown`, verified at first run, root as the fallback. User decision only if the fallback is hit.
+   - RESOLVED (plan-phase): non-root uid 10001 with a chowned /app/db, checked by test/container-smoke.sh (01-03); if it cannot write, the executor stops and asks.
 3. **Phase 1 Playwright scope.** ROADMAP says add the PLAN 12 scenarios the slice makes possible: "Fresh start" and "SSE resilience" can run on the production image with the real simulator. Recommendation: include them in `test/` with a restart through `docker restart`; defer the scripted-source scenarios to Phase 2. Needs Docker running.
+   - RESOLVED (plan-phase): fresh start runs locally from 01-02 and in the container in 01-10; SSE resilience runs in the container in 01-10; scripted-source scenarios stay in Phase 2.
 
 ## Environment Availability
 

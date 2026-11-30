@@ -43,7 +43,33 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The header shows connection state, feed condition and source age separately, and the connection goes to reconnecting and back to connected when the backend stops and returns, without a page reload
   4. A start on an empty volume has the full schema and seed data, repeated starts change nothing, and `/api/health` reports market mode, feed status and session ID
   5. The app is published only on 127.0.0.1:8000 with data in a named volume, the image contains no `.env`, and `.env.example` documents every variable
-**Plans**: TBD
+**Plans**: 10 plans
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — Walking skeleton scaffold: hygiene, Python 3.13, locks approved before install
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-02-PLAN.md — Walking skeleton: schema decision, then ten live tickers from an empty database to the browser
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-03-PLAN.md — Container recipe, `.env.example`, smoke script, early container proof
+- [ ] 01-04-PLAN.md — Quote lifecycle: source and receipt time, session, baseline, one freshness predicate
+- [ ] 01-05-PLAN.md — Dark terminal grid (D-01 to D-05) proven at both supported sizes
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 01-06-PLAN.md — Feed status, `MarketData`, full health and watchlist responses
+- [ ] 01-07-PLAN.md — Watchlist rows: flash, status, source time, waiting and stale states
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 01-08-PLAN.md — Native SSE stream: `feed_status` first, status frames, heartbeat; JSON errors and JSON 404 under `/api`
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 01-09-PLAN.md — Header connection, feed and source age; banner; reconnect without reload
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 01-10-PLAN.md — Phase acceptance in the container: fresh start, SSE resilience, smoke
+
 **UI hint**: yes
 
 **Also builds** (completes later): session baseline and change % (MKT-02, Phase 2), JSON errors and JSON 404 for unknown `/api` paths (PLAT-04, Phase 3), first panels (UI-01, Phase 5).
