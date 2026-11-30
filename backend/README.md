@@ -5,6 +5,9 @@ FastAPI backend for the FinAlly AI Trading Workstation.
 ## Structure
 
 - `app/` - Application code
+  - `main.py` - App factory and lifespan, mounts the static page last
+  - `api/` - REST routes (health, watchlist)
+  - `db/` - SQLite schema, seed and reads
   - `market/` - Market data subsystem
     - `models.py` - PriceUpdate dataclass
     - `cache.py` - Thread-safe price cache
@@ -22,7 +25,7 @@ FastAPI backend for the FinAlly AI Trading Workstation.
 
 ```bash
 # Install dependencies
-uv sync --extra dev
+uv sync
 
 # Run all tests
 uv run pytest
@@ -39,13 +42,14 @@ uv run pytest -v
 
 ## Environment Variables
 
+- `DB_PATH` - Optional. SQLite file; defaults to `db/finally.db` in the project root.
 - `MASSIVE_API_KEY` - Optional. If set, use real market data from Massive API. If not set, use the built-in simulator.
 
 ## Development
 
 ```bash
 # Install dependencies
-uv sync --extra dev
+uv sync
 
 # Run linter
 uv run ruff check .

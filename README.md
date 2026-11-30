@@ -20,19 +20,30 @@ One Docker container on port 8000: FastAPI (Python 3.13, uv) serves the REST/SSE
 
 ## Quick Start
 
+Create the env file once (Phase 1 needs no secrets; an empty `MASSIVE_API_KEY` uses the simulator):
+
 ```bash
-cp .env.example .env            # add OPENROUTER_API_KEY
-./scripts/start_mac.sh          # Windows: scripts/start_windows.ps1
-# open http://localhost:8000
+[ -f .env ] || cp .env.example .env                                  # Git Bash, macOS, Linux
+# PowerShell: if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Backend only (local dev):
+Build, run and stop (start/stop scripts arrive in Phase 7):
 
 ```bash
-cd backend
-uv sync --extra dev
-uv run --env-file ../.env uvicorn app.main:app --reload
-uv run pytest
+docker build -t finally .
+docker run -d --name finally -v finally-data:/app/db -p 127.0.0.1:8000:8000 --env-file .env finally
+# open http://localhost:8000
+docker stop finally && docker rm finally    # the finally-data volume stays
+```
+
+In Git Bash prefix `docker` commands that take container paths with `MSYS_NO_PATHCONV=1`.
+
+Local development, two terminals:
+
+```bash
+cd backend && uv sync && uv run --env-file ../.env uvicorn app.main:app --reload
+npm --prefix frontend run dev    # http://localhost:3000, proxies /api to port 8000
+cd backend && uv run pytest
 ```
 
 ## Environment Variables
@@ -42,6 +53,7 @@ uv run pytest
 | `OPENROUTER_API_KEY` | Unless `LLM_MOCK=true` | OpenRouter key for AI chat |
 | `MASSIVE_API_KEY` | No | Real market data; empty uses the simulator |
 | `LLM_MOCK` | No | `true` for deterministic mock LLM responses |
+| `DB_PATH` | No | SQLite file; leave unset, the image sets `/app/db/finally.db` |
 
 ## Layout
 
