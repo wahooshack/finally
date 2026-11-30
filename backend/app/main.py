@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.api.errors import create_not_found_router, install_error_handlers
 from app.api.health import create_health_router
 from app.api.watchlist import create_watchlist_router
 from app.db.core import default_db_path, init_db, read_stream_state, read_tracked_tickers
@@ -47,9 +48,11 @@ def create_app(
             await market.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    install_error_handlers(app)
     app.include_router(create_stream_router(market, read_state))
     app.include_router(create_watchlist_router(market, path))
     app.include_router(create_health_router(market))
+    app.include_router(create_not_found_router())
     if STATIC_DIR.is_dir():
         app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
     return app

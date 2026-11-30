@@ -47,6 +47,10 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 - `GET /api/health` — exactly `status`, `market_mode`, `feed_status`, `session_id`; reads memory only, so it answers while a write transaction is held.
 - `GET /api/watchlist` — `state_version`, `feed_status` and items in `(added_at, ticker)` order, each with `ticker`, `added_at` and the 11 shared quote fields (null before a quote).
 
+### Errors
+
+Every error is `{"detail": "<string>"}` (`app/api/errors.py`, installed by `install_error_handlers(app)`): HTTP errors keep their status and headers with `str(detail)`, validation errors are 422 built from `loc` and `msg` only (never the submitted value or an unknown field's name), and an unexpected exception is 500 `internal server error` with nothing else. `create_not_found_router()` answers 404 JSON for any method on `/api` and below, so unknown API paths never reach the static mount. **Every new API router must be included before the not-found router** in `create_app`, which is itself included just before the static mount. A wrong method on a real API path therefore answers 404, not 405. The 400, 409 and 503 mappings and the full validation matrix are Phase 2 and 3 work.
+
 - **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`.
 
 ### SSE Streaming
