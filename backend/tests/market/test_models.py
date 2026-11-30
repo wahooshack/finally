@@ -59,6 +59,10 @@ class TestPriceUpdate:
     def test_direction_flat(self):
         assert make(190.00, 190.00).direction == "flat"
 
+    def test_serialization_lives_in_quotes_module(self):
+        """Serializing needs baseline, clock and session, which the model lacks."""
+        assert not hasattr(PriceUpdate, "to_dict")
+
     def test_immutability(self):
         update = make(190.50, 190.00)
         with pytest.raises(AttributeError):
