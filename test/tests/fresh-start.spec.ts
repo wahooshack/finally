@@ -31,3 +31,19 @@ test("fresh start shows ten live tickers in order from one origin", async ({ pag
 
   expect([...origins]).toEqual([new URL(baseURL!).origin]);
 });
+
+test("health route, page assets and dark theme are served from the same origin", async ({
+  page,
+  request,
+}) => {
+  const health = await request.get("/api/health");
+  expect(health.status()).toBe(200);
+  expect((await health.json()).status).toBe("ok");
+
+  await page.goto("/");
+  const script = await page.locator("script[src]").first().getAttribute("src");
+  expect((await request.get(script!)).status()).toBe(200);
+
+  const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(background).toBe("rgb(13, 17, 23)");
+});
