@@ -1,0 +1,49 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.api.watchlist import create_watchlist_router
+from app.db.core import default_db_path, init_db, read_tracked_tickers
+from app.market import PriceCache, create_market_data_source, create_stream_router
+from app.market.clock import Clock, system_clock
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
+
+def create_app(
+    *,
+    db_path: Path | None = None,
+    clock: Clock = system_clock,
+    source_factory=create_market_data_source,
+) -> FastAPI:
+    """Build the app: database startup, market source, routers, then the static page last."""
+    path = db_path or default_db_path()
+    cache = PriceCache()
+    source = source_factory(cache)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        await asyncio.to_thread(init_db, path, int(clock() * 1000))
+        tracked = await asyncio.to_thread(read_tracked_tickers, path)
+        await source.start(sorted(tracked))
+        try:
+            yield
+        finally:
+            await source.stop()
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.include_router(create_stream_router(cache))
+    app.include_router(create_watchlist_router(cache, path))
+    if STATIC_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    return app
+
+
+app = create_app()

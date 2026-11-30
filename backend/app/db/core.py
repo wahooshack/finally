@@ -1,0 +1,81 @@
+"""SQLite connection, idempotent schema and seed, and the Phase 1 reads."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from pathlib import Path
+
+from app.market.clock import iso_from_ms
+
+DEFAULT_TICKERS = ("AAPL", "GOOGL", "MSFT", "AMZN", "TSLA", "NVDA", "META", "JPM", "V", "NFLX")
+
+SCHEMA = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def default_db_path() -> Path:
+    """Return DB_PATH when set and non-empty, else db/finally.db under the project root."""
+    env = os.environ.get("DB_PATH", "").strip()
+    return Path(env) if env else PROJECT_ROOT / "db" / "finally.db"
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    """Open a connection with manual transaction control, foreign keys and a 5 s busy timeout."""
+    con = sqlite3.connect(path, timeout=5, autocommit=True)
+    con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA synchronous = NORMAL")
+    return con
+
+
+def init_db(path: Path, now_ms: int) -> None:
+    """Create the schema and seed the default profile and watchlist if the profile is missing."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = connect(path)
+    try:
+        con.execute("PRAGMA journal_mode = WAL")
+        con.executescript(SCHEMA)
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("SELECT 1 FROM users_profile WHERE user_id = 'default'").fetchone() is None:
+            con.execute(
+                "INSERT INTO users_profile (user_id, created_at) VALUES ('default', ?)",
+                (iso_from_ms(now_ms),),
+            )
+            con.executemany(
+                "INSERT INTO watchlist (user_id, ticker, added_at) VALUES ('default', ?, ?)",
+                [(t, iso_from_ms(now_ms + i)) for i, t in enumerate(DEFAULT_TICKERS)],
+            )
+        con.execute("COMMIT")
+    finally:
+        con.close()
+
+
+def read_watchlist(path: Path) -> tuple[int, list[tuple[str, str]]]:
+    """Return (state_version, [(ticker, added_at)]) from one snapshot, ordered by added_at."""
+    con = connect(path)
+    try:
+        con.execute("BEGIN")
+        version = con.execute(
+            "SELECT state_version FROM users_profile WHERE user_id = 'default'"
+        ).fetchone()[0]
+        rows = con.execute(
+            "SELECT ticker, added_at FROM watchlist WHERE user_id = 'default' "
+            "ORDER BY added_at, ticker"
+        ).fetchall()
+        con.execute("COMMIT")
+        return version, rows
+    finally:
+        con.close()
+
+
+def read_tracked_tickers(path: Path) -> set[str]:
+    """Return the watchlist tickers united with the tickers of held positions."""
+    con = connect(path)
+    try:
+        rows = con.execute(
+            "SELECT ticker FROM watchlist WHERE user_id = 'default' "
+            "UNION SELECT ticker FROM positions WHERE user_id = 'default'"
+        ).fetchall()
+        return {ticker for (ticker,) in rows}
+    finally:
+        con.close()
