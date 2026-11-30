@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  --color-bg: #0d1117;
+  --color-panel: #161b22;
+  --color-raised: #1c2128;
+  --color-line: #30363d;
+  --color-line-subtle: #21262d;
+  --color-text: #e6edf3;
+  --color-muted: #8b949e;
+  --color-up: #3fb950;
+  --color-down: #f85149;
+  --color-accent: #ecad0a;
+  --color-primary: #209dd7;
+  --color-submit: #753991;
+  --color-flash-up: rgb(63 185 80 / 0.28);
+  --color-flash-down: rgb(248 81 73 / 0.28);
+}
+
+html {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #30363d transparent;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 400 14px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
