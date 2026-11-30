@@ -219,3 +219,5 @@ node_modules/
 /backend/static/
 /test/test-results/
 /test/playwright-report/
+/.claude/**/lib/
+/.codex/**/lib/
