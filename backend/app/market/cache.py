@@ -2,26 +2,41 @@
 
 from __future__ import annotations
 
-import math
 import uuid
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from threading import Lock
+from types import MappingProxyType
 
 from .clock import Clock, system_clock
+from .freshness import (  # noqa: F401  (re-exported: these names stay importable from here)
+    MAX_FUTURE_SKEW,
+    MAX_PRICE,
+    QuoteStatus,
+    is_valid_quote,
+    quote_status,
+)
 from .models import PriceUpdate
 
-MAX_PRICE = 1e9
-MAX_FUTURE_SKEW = 5.0  # seconds a source timestamp may run ahead of the clock
 
+@dataclass(frozen=True, slots=True)
+class CacheSnapshot:
+    """Immutable view of the cache at one instant; status uses the snapshot time."""
 
-def is_valid_quote(price: float, quoted_at: float, now: float) -> bool:
-    """True if a price/source-time pair may enter the cache."""
-    return (
-        math.isfinite(price)
-        and 0 < price <= MAX_PRICE
-        and math.isfinite(quoted_at)
-        and quoted_at <= now + MAX_FUTURE_SKEW
-    )
+    now: float
+    version: int
+    session_id: str
+    quotes: Mapping[str, PriceUpdate]
+    baselines: Mapping[str, float]
+
+    def quote(self, ticker: str) -> PriceUpdate | None:
+        return self.quotes.get(ticker)
+
+    def baseline(self, ticker: str) -> float | None:
+        return self.baselines.get(ticker)
+
+    def status(self, ticker: str) -> QuoteStatus:
+        return quote_status(self.quotes.get(ticker), self.now)
 
 
 class PriceCache:
@@ -98,6 +113,18 @@ class PriceCache:
         """First valid price of the ticker in this session, or None."""
         with self._lock:
             return self._baselines.get(ticker)
+
+    def snapshot(self) -> CacheSnapshot:
+        """One consistent view: a single clock reading and copies taken under the lock."""
+        now = self._clock()
+        with self._lock:
+            return CacheSnapshot(
+                now=now,
+                version=self._version,
+                session_id=self.session_id,
+                quotes=MappingProxyType(dict(self._prices)),
+                baselines=MappingProxyType(dict(self._baselines)),
+            )
 
     def remove(self, ticker: str) -> None:
         """Remove a ticker from the cache; bumps the version only if it was present."""

@@ -44,15 +44,3 @@ class PriceUpdate:
         elif self.price < self.previous_price:
             return "down"
         return "flat"
-
-    def to_dict(self) -> dict:
-        """Serialize for JSON / SSE transmission."""
-        return {
-            "ticker": self.ticker,
-            "price": self.price,
-            "previous_price": self.previous_price,
-            "timestamp": self.timestamp,
-            "change": self.change,
-            "change_percent": self.change_percent,
-            "direction": self.direction,
-        }

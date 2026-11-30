@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from .cache import PriceCache
+from .quotes import sse_entry
 
 logger = logging.getLogger(__name__)
 
@@ -73,9 +74,9 @@ async def _generate_events(
             current_version = price_cache.version
             if current_version != last_version:
                 last_version = current_version
-                prices = price_cache.get_all()
+                snap = price_cache.snapshot()
                 # An empty map is sent too, so removal of the last ticker reaches the client
-                data = {ticker: update.to_dict() for ticker, update in prices.items()}
+                data = {ticker: sse_entry(snap, ticker) for ticker in snap.quotes}
                 payload = json.dumps(data, allow_nan=False)
                 yield f"data: {payload}\n\n"
 
