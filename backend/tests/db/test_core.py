@@ -12,6 +12,7 @@ from app.db.core import (
     connect,
     default_db_path,
     init_db,
+    read_stream_state,
     read_tracked_tickers,
     read_watchlist,
 )
@@ -125,6 +126,30 @@ class TestReads:
             assert time.monotonic() - started < 1.0
             assert version == 0
             assert len(rows) == 10
+        finally:
+            writer.execute("ROLLBACK")
+            writer.close()
+
+
+class TestReadStreamState:
+    """read_stream_state returns both counters for the feed_status event."""
+
+    def test_returns_both_counters(self, db):
+        init_db(db, NOW_MS)
+        assert read_stream_state(db) == {"state_version": 0, "chat_revision": 0}
+        execute(db, "UPDATE users_profile SET state_version = 7, chat_revision = 3")
+        assert read_stream_state(db) == {"state_version": 7, "chat_revision": 3}
+
+    def test_answers_while_another_connection_holds_the_write_lock(self, db):
+        init_db(db, NOW_MS)
+        writer = connect(db)
+        try:
+            writer.execute("BEGIN IMMEDIATE")
+            writer.execute("UPDATE users_profile SET state_version = 5")
+            started = time.monotonic()
+            state = read_stream_state(db)
+            assert time.monotonic() - started < 1.0
+            assert state == {"state_version": 0, "chat_revision": 0}
         finally:
             writer.execute("ROLLBACK")
             writer.close()
