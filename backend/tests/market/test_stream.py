@@ -7,6 +7,7 @@ import pytest
 
 from app.market.cache import PriceCache
 from app.market.stream import _generate_events, create_stream_router
+from tests.manual_clock import ManualClock
 
 
 class FakeRequest:
@@ -54,6 +55,20 @@ class TestGenerateEvents:
         cache.remove("AAPL")
 
         assert parse(await next_frame(gen)) == {}
+        await gen.aclose()
+
+    async def test_entries_carry_quote_fields_and_legacy_subset(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        cache.update("AAPL", 190.0, quoted_at=clock() - 2)
+        gen = _generate_events(cache, FakeRequest(), interval=0.01)
+        await next_frame(gen)
+        entry = parse(await next_frame(gen))["AAPL"]
+        assert entry["status"] == "fresh"
+        assert entry["session_id"] == cache.session_id
+        assert entry["timestamp"] == clock() - 2
+        legacy = {"ticker", "price", "previous_price", "timestamp", "change", "change_percent"}
+        assert legacy | {"direction"} <= set(entry)
         await gen.aclose()
 
     async def test_partial_removal_sends_remaining(self):

@@ -6,6 +6,7 @@ import time
 import pytest
 
 from app.market.cache import PriceCache
+from tests.manual_clock import ManualClock
 
 
 class TestPriceCache:
@@ -107,7 +108,7 @@ class TestPriceCache:
         """Test updating with a custom timestamp."""
         cache = PriceCache()
         custom_ts = 1234567890.0
-        update = cache.update("AAPL", 190.50, timestamp=custom_ts)
+        update = cache.update("AAPL", 190.50, quoted_at=custom_ts)
         assert update.timestamp == custom_ts
 
     def test_price_not_rounded(self):
@@ -120,9 +121,9 @@ class TestPriceCache:
     def test_invalid_price_rejected(self, price):
         """Invalid prices are rejected without replacing the prior quote or bumping version."""
         cache = PriceCache()
-        cache.update("AAPL", 190.0, timestamp=100.0)
+        cache.update("AAPL", 190.0, quoted_at=100.0)
         version = cache.version
-        assert cache.update("AAPL", price, timestamp=101.0) is None
+        assert cache.update("AAPL", price, quoted_at=101.0) is None
         assert cache.get_price("AAPL") == 190.0
         assert cache.version == version
 
@@ -130,23 +131,121 @@ class TestPriceCache:
     def test_invalid_timestamp_rejected(self, timestamp):
         """Non-finite and far-future timestamps are rejected."""
         cache = PriceCache()
-        assert cache.update("AAPL", 190.0, timestamp=timestamp) is None
+        assert cache.update("AAPL", 190.0, quoted_at=timestamp) is None
         assert "AAPL" not in cache
 
     def test_older_quote_does_not_overwrite_newer(self):
         """A quote older than the cached one is rejected."""
         cache = PriceCache()
-        cache.update("AAPL", 190.0, timestamp=200.0)
-        assert cache.update("AAPL", 180.0, timestamp=100.0) is None
+        cache.update("AAPL", 190.0, quoted_at=200.0)
+        assert cache.update("AAPL", 180.0, quoted_at=100.0) is None
         assert cache.get_price("AAPL") == 190.0
 
     def test_same_timestamp_refetch_accepted(self):
         """Re-fetching the same source quote is accepted."""
         cache = PriceCache()
-        cache.update("AAPL", 190.0, timestamp=200.0)
-        assert cache.update("AAPL", 190.0, timestamp=200.0) is not None
+        cache.update("AAPL", 190.0, quoted_at=200.0)
+        assert cache.update("AAPL", 190.0, quoted_at=200.0) is not None
 
     def test_zero_timestamp_kept(self):
         """An explicit timestamp of 0.0 is not replaced with wall time."""
         cache = PriceCache()
-        assert cache.update("AAPL", 190.0, timestamp=0.0).timestamp == 0.0
+        assert cache.update("AAPL", 190.0, quoted_at=0.0).timestamp == 0.0
+
+
+class TestClockAndSession:
+    """Receipt time, adjacency, baseline and session behavior on an injected clock."""
+
+    def test_fetched_at_stamped_from_clock(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        update = cache.update("AAPL", 190.0)
+        assert update.quoted_at == update.fetched_at == clock()
+
+    def test_explicit_quoted_at_kept_and_fetched_at_from_clock(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        update = cache.update("AAPL", 190.0, quoted_at=clock() - 900)
+        assert update.quoted_at == clock() - 900
+        assert update.fetched_at == clock()
+
+    def test_now_reads_the_clock(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        clock.advance(61)
+        assert cache.now() == clock()
+
+    def test_same_quote_refetch_moves_only_fetched_at(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        cache.update("AAPL", 190.0, quoted_at=clock())
+        cache.update("AAPL", 191.0, quoted_at=clock() + 1)
+        before = cache.get("AAPL")
+        version = cache.version
+        clock.advance(30)
+        update = cache.update("AAPL", 191.0, quoted_at=before.quoted_at)
+        assert update.fetched_at == clock()
+        assert update.previous_price == 190.0
+        assert update.direction == "up"
+        assert cache.version == version + 1
+
+    def test_same_quoted_at_different_price_accepted(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        cache.update("AAPL", 190.0, quoted_at=100.0)
+        update = cache.update("AAPL", 195.0, quoted_at=100.0)
+        assert update.previous_price == 190.0
+        assert cache.get_price("AAPL") == 195.0
+
+    def test_older_quote_changes_nothing(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        cache.update("AAPL", 190.0, quoted_at=200.0)
+        held = cache.get("AAPL")
+        version = cache.version
+        clock.advance(10)
+        assert cache.update("AAPL", 180.0, quoted_at=100.0) is None
+        assert cache.get("AAPL") == held
+        assert cache.get("AAPL").fetched_at == held.fetched_at
+        assert cache.version == version
+
+    def test_future_boundary(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        assert cache.update("AAPL", 190.0, quoted_at=clock() + 5.0) is not None
+        assert cache.update("MSFT", 410.0, quoted_at=clock() + 5.001) is None
+
+    def test_rejected_quote_changes_nothing(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        cache.update("AAPL", 190.0)
+        held = cache.get("AAPL")
+        version = cache.version
+        clock.advance(10)
+        assert cache.update("AAPL", -1.0) is None
+        assert cache.get("AAPL") == held
+        assert cache.baseline("AAPL") == 190.0
+        assert cache.version == version
+
+    def test_baseline_is_first_valid_price(self):
+        cache = PriceCache(ManualClock())
+        assert cache.baseline("AAPL") is None
+        cache.update("AAPL", 190.0)
+        cache.update("AAPL", 200.0)
+        assert cache.baseline("AAPL") == 190.0
+
+    def test_baseline_survives_remove_and_readd(self):
+        cache = PriceCache(ManualClock())
+        cache.update("AAPL", 190.0)
+        cache.remove("AAPL")
+        assert cache.baseline("AAPL") == 190.0
+        update = cache.update("AAPL", 250.0)
+        assert update.direction == "flat"
+        assert cache.baseline("AAPL") == 190.0
+
+    def test_new_cache_new_session_and_no_baselines(self):
+        first = PriceCache(ManualClock())
+        first.update("AAPL", 190.0)
+        second = PriceCache(ManualClock())
+        assert first.session_id != second.session_id
+        assert second.baseline("AAPL") is None

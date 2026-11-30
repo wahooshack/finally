@@ -26,7 +26,7 @@ def create_app(
 ) -> FastAPI:
     """Build the app: database startup, market source, routers, then the static page last."""
     path = db_path or default_db_path()
-    cache = PriceCache()
+    cache = PriceCache(clock)
     source = source_factory(cache)
 
     @asynccontextmanager
