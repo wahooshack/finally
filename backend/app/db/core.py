@@ -68,6 +68,18 @@ def read_watchlist(path: Path) -> tuple[int, list[tuple[str, str]]]:
         con.close()
 
 
+def read_stream_state(path: Path) -> dict:
+    """Return the committed state_version and chat_revision for the feed_status event."""
+    con = connect(path)
+    try:
+        version, revision = con.execute(
+            "SELECT state_version, chat_revision FROM users_profile WHERE user_id = 'default'"
+        ).fetchone()
+        return {"state_version": version, "chat_revision": revision}
+    finally:
+        con.close()
+
+
 def read_tracked_tickers(path: Path) -> set[str]:
     """Return the watchlist tickers united with the tickers of held positions."""
     con = connect(path)

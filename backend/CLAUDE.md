@@ -47,6 +47,10 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 - `GET /api/health` — exactly `status`, `market_mode`, `feed_status`, `session_id`; reads memory only, so it answers while a write transaction is held.
 - `GET /api/watchlist` — `state_version`, `feed_status` and items in `(added_at, ticker)` order, each with `ticker`, `added_at` and the 11 shared quote fields (null before a quote).
 
+### Errors
+
+Every error is `{"detail": "<string>"}` (`app/api/errors.py`, installed by `install_error_handlers(app)`): HTTP errors keep their status and headers with `str(detail)`, validation errors are 422 built from `loc` and `msg` only (never the submitted value or an unknown field's name), and an unexpected exception is 500 `internal server error` with nothing else. `create_not_found_router()` answers 404 JSON for any method on `/api` and below, so unknown API paths never reach the static mount. **Every new API router must be included before the not-found router** in `create_app`, which is itself included just before the static mount. A wrong method on a real API path therefore answers 404, not 405. The 400, 409 and 503 mappings and the full validation matrix are Phase 2 and 3 work.
+
 - **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`.
 
 ### SSE Streaming
@@ -54,9 +58,19 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 ```python
 from app.market import create_stream_router
 
-router = create_stream_router(price_cache)  # Returns FastAPI APIRouter
-# Endpoint: GET /api/stream/prices (text/event-stream)
+router = create_stream_router(market, read_state)  # Returns a new FastAPI APIRouter per call
+# Endpoint: GET /api/stream/prices (text/event-stream, native fastapi.sse)
 ```
+
+`read_state` is an async no-argument function returning `{"state_version", "chat_revision"}`; `create_app` defines it over `read_stream_state(path)` (`db/core.py`, sync, one short connection) through `asyncio.to_thread`.
+
+Event order on every connection:
+
+1. `event: feed_status` with `retry: 1000` and exactly `feed_status`, `market_mode`, `session_id`, `state_version`, `chat_revision`. It is sent again only when one of those changes (checked once a second).
+2. Unnamed quote frames: a JSON map keyed by ticker in ascending order, one entry per tracked ticker (13 keys, `status: unavailable` and null price without a quote). A frame is sent when the cache version changes or any quote status changes (recomputed once a second). `feed_status` precedes the frame when both change in one pass.
+3. `: heartbeat` comment every 15 s of wall time, unconditionally. FastAPI's own ping is idle-only and is not relied on.
+
+`price_events(market, read_state, *, tick, status_every, heartbeat_every, mono)` in `stream.py` is the generator behind the route. Its cadence uses `mono` (default `time.monotonic`), never the market clock; freshness comes only from `market.snapshot()`. Test it without HTTP: pass `tick=0` and a fake `mono`, run it in a task that collects events, advance `mono` and the `ManualClock` by hand and let the loop run a few passes (see `tests/market/test_stream.py`). The wire format is covered once over `TestClient` in `tests/api/test_stream_route.py`.
 
 ### Seed Data
 
