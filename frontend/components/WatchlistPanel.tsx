@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { quotesStore, seedQuotes, startClock } from "../lib/market-store";
-import type { QuoteFrame, WatchlistResponse } from "../lib/types";
+import { quotesStore, seedQuotes, tickersStore } from "../lib/market-store";
+import { connectStream } from "../lib/stream-client";
+import type { WatchlistResponse } from "../lib/types";
+import { Banner } from "./Banner";
 import { Panel } from "./Panel";
 import { WatchlistRow } from "./WatchlistRow";
 
@@ -25,7 +27,9 @@ export function WatchlistPanel() {
         const body: WatchlistResponse = await response.json();
         if (cancelled) return;
         quotesStore.set(seedQuotes(quotesStore.get(), body.items));
-        setTickers(body.items.map((item) => item.ticker));
+        const listed = body.items.map((item) => item.ticker);
+        tickersStore.set(listed);
+        setTickers(listed);
         setFailed(false);
       } catch {
         if (cancelled) return;
@@ -35,19 +39,17 @@ export function WatchlistPanel() {
     }
 
     load();
-    const stopClock = startClock();
-    const source = new EventSource("/api/stream/prices");
-    source.onmessage = (event) => quotesStore.set(JSON.parse(event.data) as QuoteFrame);
+    const stopStream = connectStream();
     return () => {
       cancelled = true;
       clearTimeout(retry);
-      stopClock();
-      source.close();
+      stopStream();
     };
   }, []);
 
   return (
     <Panel title="Watchlist" id="watchlist" className="flex-1">
+      <Banner />
       {tickers === null ? (
         <div className={LINE}>{failed ? "Could not load the watchlist. Retrying." : "Loading watchlist"}</div>
       ) : tickers.length === 0 ? (
