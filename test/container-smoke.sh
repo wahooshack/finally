@@ -17,6 +17,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+health_fields() { curl -fs --max-time 5 "$BASE/api/health" | grep -o '"[a-z_]*":' | sort | tr -d '\n'; }
+health_value() { curl -fs --max-time 5 "$BASE/api/health" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4; }
+
 docker info >/dev/null 2>&1 || fail "docker daemon is not reachable (start Docker Desktop)"
 docker container inspect "$NAME" >/dev/null 2>&1 && fail "container $NAME already exists; remove it first"
 docker volume inspect "$VOLUME" >/dev/null 2>&1 && fail "volume $VOLUME already exists; remove it first"
@@ -32,6 +35,14 @@ for _ in $(seq 1 30); do
 done
 [ -n "$healthy" ] || { docker logs "$NAME" >&2; fail "health did not answer within 30 seconds"; }
 ok "health answers"
+
+[ "$(health_fields)" = '"feed_status":"market_mode":"session_id":"status":' ] || fail "health fields: $(health_fields)"
+[ "$(health_value status)" = ok ] || fail "health status is not ok"
+[ "$(health_value market_mode)" = simulator ] || fail "health market_mode is not simulator"
+session_before=$(health_value session_id)
+echo "$session_before" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+  || fail "session_id is not a uuid: $session_before"
+ok "health has status ok, market_mode simulator, feed_status and uuid session_id $session_before"
 
 published=$(docker port "$NAME")
 [ "$(echo "$published" | grep -vc "^8000/tcp -> 127.0.0.1:${PORT}$")" = 0 ] || fail "published address: $published"
@@ -62,6 +73,15 @@ watchlist=$(curl -fs --max-time 5 "$BASE/api/watchlist")
 [ "$(echo "$watchlist" | grep -o '"ticker"' | wc -l)" = 10 ] || fail "watchlist does not hold ten tickers"
 ok "page, asset $asset and ten-item watchlist served"
 
+[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 5 "$BASE/api/nope")" = "404 application/json" ] \
+  || fail "/api/nope is not a JSON 404"
+curl -s -o /dev/null -w '%{content_type}' --max-time 5 "$BASE/" | grep -q '^text/html' || fail "/ is not text/html"
+ok "unknown API path answers a JSON 404 and / stays HTML"
+
+first_line=$(curl -sN --max-time 3 "$BASE/api/stream/prices" | head -n 1 | tr -d '\r' || true)
+[ "$first_line" = "event: feed_status" ] || fail "stream starts with '$first_line'"
+ok "stream starts with event: feed_status"
+
 before=$(curl -fs --max-time 5 "$BASE/api/watchlist" | grep -o '"ticker":"[A-Z]*"\|"added_at":"[^"]*"')
 docker restart "$NAME" >/dev/null
 healthy=""
@@ -73,6 +93,10 @@ done
 after=$(curl -fs --max-time 5 "$BASE/api/watchlist" | grep -o '"ticker":"[A-Z]*"\|"added_at":"[^"]*"')
 [ "$before" = "$after" ] || fail "watchlist changed after restart"
 ok "ticker and added_at list unchanged after restart"
+
+session_after=$(health_value session_id)
+[ -n "$session_after" ] && [ "$session_after" != "$session_before" ] || fail "session_id did not change ($session_after)"
+ok "session_id changed after restart ($session_after)"
 
 curl -sN --max-time 30 "$BASE/api/stream/prices" >/dev/null 2>&1 &
 stream_pid=$!

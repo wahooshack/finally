@@ -46,6 +46,18 @@ npm --prefix frontend run dev    # http://localhost:3000, proxies /api to port 8
 cd backend && uv run pytest
 ```
 
+## Testing
+
+```bash
+cd backend && uv run pytest && uv run ruff check app tests     # backend
+npm --prefix frontend test                                      # frontend logic
+bash test/run-local.sh fresh-start.spec.ts header.spec.ts       # browser specs against local uvicorn (port 8010)
+bash test/run-container.sh fresh-start.spec.ts resilience.spec.ts  # browser specs against the container (port 8000 must be free)
+bash test/container-smoke.sh                                    # image and container checks (port 8001)
+```
+
+The container commands need Docker running. They use only the names `finally-e2e`, `finally-smoke` and their `-data` volumes, and the example env file. The resilience spec runs only in the container because it stops and starts it.
+
 ## Environment Variables
 
 | Variable | Required | Description |
