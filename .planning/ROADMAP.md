@@ -43,7 +43,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The header shows connection state, feed condition and source age separately, and the connection goes to reconnecting and back to connected when the backend stops and returns, without a page reload
   4. A start on an empty volume has the full schema and seed data, repeated starts change nothing, and `/api/health` reports market mode, feed status and session ID
   5. The app is published only on 127.0.0.1:8000 with data in a named volume, the image contains no `.env`, and `.env.example` documents every variable
-**Plans**: 5/10 plans executed
+**Plans**: 7/10 plans executed
 
 Plans:
 **Wave 1**
@@ -58,8 +58,8 @@ Plans:
 - [x] 01-05-PLAN.md — Dark terminal grid (D-01 to D-05) proven at both supported sizes
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 01-06-PLAN.md — Feed status, `MarketData`, full health and watchlist responses
-- [ ] 01-07-PLAN.md — Watchlist rows: flash, status, source time, waiting and stale states
+- [x] 01-06-PLAN.md — Feed status, `MarketData`, full health and watchlist responses
+- [x] 01-07-PLAN.md — Watchlist rows: flash, status, source time, waiting and stale states
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 01-08-PLAN.md — Native SSE stream: `feed_status` first, status frames, heartbeat; JSON errors and JSON 404 under `/api`
@@ -213,7 +213,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Live Watchlist | 5/10 | In Progress | - |
+| 1. Live Watchlist | 7/10 | In Progress | - |
 | 2. Interactive Terminal | 0/TBD | Not started | - |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
