@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { QuoteFrame, WatchlistItem } from "./types";
+import { START, type Connection } from "./connection";
+import type { FeedEvent, QuoteFrame, WatchlistItem } from "./types";
 
 export interface Store<T> {
   get: () => T;
@@ -43,6 +44,15 @@ export function useStore<T, S>(store: Store<T>, selector: (value: T) => S): S {
 
 /** The latest stream frame; each frame replaces the whole value. */
 export const quotesStore = createStore<QuoteFrame>({});
+
+/** Browser to backend connection state, written only by the stream client. */
+export const connectionStore = createStore<Connection>(START);
+
+/** The latest feed_status event, or null before the first one on this page. */
+export const feedStore = createStore<FeedEvent | null>(null);
+
+/** The tickers the watchlist lists, in API order; source age considers only these. */
+export const tickersStore = createStore<string[]>([]);
 
 /** Shared one-second clock in epoch milliseconds, so aging rows turn Stale without messages. */
 export const clockStore = createStore(Date.now());

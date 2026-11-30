@@ -39,8 +39,11 @@ export async function installFakeStream(page: Page, items: WatchlistItem[]) {
         super();
         this.url = url;
         (window as any).__fakeEventSource = this;
+        ((window as any).__fakeSources ??= []).push(this);
       }
       dispatchEvent(event: Event) {
+        if (event.type === "open") this.readyState = 1;
+        if (event.type === "error" && this.readyState !== 2) this.readyState = 0;
         (this as any)["on" + event.type]?.(event);
         return super.dispatchEvent(event);
       }
@@ -55,6 +58,23 @@ export async function installFakeStream(page: Page, items: WatchlistItem[]) {
       json: { state_version: 0, feed_status: "healthy", items },
     }),
   );
+}
+
+/** Number of fake EventSource instances created and instances not yet closed. */
+export async function sourceCounts(page: Page) {
+  return page.evaluate(() => {
+    const all: { readyState: number }[] = (window as any).__fakeSources ?? [];
+    return { created: all.length, live: all.filter((s) => s.readyState !== 2).length };
+  });
+}
+
+/** The browser gives up on the stream: readyState CLOSED, then an error event. */
+export async function closeStream(page: Page) {
+  await page.evaluate(() => {
+    const source = (window as any).__fakeEventSource;
+    source.readyState = 2;
+    source.dispatchEvent(new Event("error"));
+  });
 }
 
 /** Dispatch an event on the fake stream: open, error, message or feed_status. */
