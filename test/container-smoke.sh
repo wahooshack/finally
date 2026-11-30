@@ -75,7 +75,7 @@ ok "page, asset $asset and ten-item watchlist served"
 
 [ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 5 "$BASE/api/nope")" = "404 application/json" ] \
   || fail "/api/nope is not a JSON 404"
-curl -s -o /dev/null -w '%{content_type}' --max-time 5 "$BASE/" | grep -q '^text/html' || fail "/ is not text/html"
+[[ "$(curl -s -o /dev/null -w '%{content_type}' --max-time 5 "$BASE/")" == text/html* ]] || fail "/ is not text/html"
 ok "unknown API path answers a JSON 404 and / stays HTML"
 
 first_line=$(curl -sN --max-time 3 "$BASE/api/stream/prices" | head -n 1 | tr -d '\r' || true)
