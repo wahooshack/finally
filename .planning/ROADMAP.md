@@ -22,7 +22,7 @@ FinAlly grows in vertical slices from the existing market data core. Phase 1 put
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Live Watchlist** - One container streams simulated prices for 10 tickers into the dark terminal
+- [x] **Phase 1: Live Watchlist** - One container streams simulated prices for 10 tickers into the dark terminal (completed 2026-11-30)
 - [ ] **Phase 2: Interactive Terminal** - User edits the watchlist and charts any ticker, surviving restarts and provider failures
 - [ ] **Phase 3: Trading** - User buys and sells at live prices and sees correct cash, positions and P&L
 - [ ] **Phase 4: Portfolio Insight** - User sees a treemap, value over time and trade history
@@ -43,7 +43,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The header shows connection state, feed condition and source age separately, and the connection goes to reconnecting and back to connected when the backend stops and returns, without a page reload
   4. A start on an empty volume has the full schema and seed data, repeated starts change nothing, and `/api/health` reports market mode, feed status and session ID
   5. The app is published only on 127.0.0.1:8000 with data in a named volume, the image contains no `.env`, and `.env.example` documents every variable
-**Plans**: 10/10 plans executed
+**Plans**: 10/10 plans complete
 
 Plans:
 **Wave 1**
@@ -213,7 +213,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Live Watchlist | 10/10 | In Progress | - |
+| 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
 | 2. Interactive Terminal | 0/TBD | Not started | - |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |

@@ -20,25 +20,34 @@ Existing in `backend/app/market/` (101 tests pass, run 2026-11-29):
 - ✓ Correlated GBM simulator that prices any ticker — existing
 - ✓ Massive REST poller with price fallback chain and free-plan end-of-day mode (tested with fakes only) — existing
 - ✓ Thread-safe `PriceCache` with unrounded storage and validation of price, timestamp and ordering — existing
-- ✓ SSE router `/api/stream/prices`, built per `create_stream_router()` call, sending the full price map on cache changes — existing (the router is not yet mounted in an app)
+- ✓ SSE router `/api/stream/prices`, built per `create_stream_router()` call — existing
+
+Built in Phase 1 (2026-11-30, 217 backend tests, container specs and user UAT pass):
+
+- ✓ `quoted_at`/`fetched_at`, injectable clock, one freshness predicate, session baseline storage — Phase 1
+- ✓ `feed_status` first on every stream, status-only frames, 15 s heartbeat — Phase 1
+- ✓ FastAPI app, lifespan, health endpoint, full SQLite schema, idempotent seed — Phase 1
+- ✓ Watchlist read with live prices, flashes and status words — Phase 1
+- ✓ Dark eight-panel layout; header with connection, feed and source age; reconnect without reload — Phase 1
+- ✓ Dockerfile, named volume, loopback port, non-root user, container smoke script — Phase 1
 
 ### Active
 
 All of PLAN.md is v1:
 
-- [ ] Market integration: `quoted_at`/`fetched_at`, injectable clock, freshness predicate, session baseline, `feed_status` event, heartbeat, subscription reconciliation (PLAN 6)
-- [ ] FastAPI app, lifespan, health endpoint, SQLite schema, seed and WAL transactions (PLAN 7, 8)
-- [ ] Watchlist read, add and remove, with live prices (PLAN 6, 8)
+- [ ] Subscription reconciliation and session change % end to end (PLAN 6)
+- [ ] Write transactions on WAL (PLAN 7)
+- [ ] Watchlist add and remove (PLAN 6, 8)
 - [ ] Market-order trading with atomic transactions and per-ticker-state outcomes (PLAN 6, 7, 8)
 - [ ] Portfolio valuation, snapshots and history with stale/unavailable rules (PLAN 6, 7, 8)
 - [ ] Idempotent mutations through client request IDs (PLAN 7)
 - [ ] AI chat with structured outputs, auto-executed actions, journaling and startup recovery (PLAN 7, 9)
-- [ ] Dark terminal frontend: watchlist, charts, heatmap, P&L, positions, trade bar, chat, header (PLAN 2, 10)
+- [ ] Remaining terminal panels: charts, sparklines, heatmap, P&L, positions, trade bar, chat (PLAN 2, 10)
 - [ ] Multi-tab sync, restart detection and stale-state handling in the UI (PLAN 6, 10)
 - [ ] Keyboard operation, visible focus, text cues alongside color, functional at 1024 x 768 (PLAN 2)
 - [ ] Trade history panel and chat starter prompts (PLAN 8, 10)
 - [ ] Host and Origin checks (PLAN 2)
-- [ ] Single Docker container, named volume, loopback port, start/stop scripts (PLAN 11)
+- [ ] Start/stop scripts (PLAN 11)
 - [ ] Backend and frontend unit tests, deterministic Playwright E2E, clean-container smoke check (PLAN 12)
 
 ### Out of Scope
@@ -56,10 +65,9 @@ All of PLAN.md is v1:
 
 ## Context
 
-- Brownfield: only the market data core exists. There is no FastAPI app, database, frontend, Docker, scripts, `.env.example`, `.dockerignore` or E2E suite yet.
+- After Phase 1: the app, database schema, watchlist page, Docker image and local/container browser specs exist. Trading, charts, chat and start/stop scripts do not.
 - `planning/MARKET_DATA_SUMMARY.md` lists what the core does and what remains. `planning/MARKET_DATA_DESIGN.md` has implementation guidance, with code, for the remaining market work. Other files in `planning/` are reference material.
 - PLAN.md was amended on 2026-11-29 (see Key Decisions). The "Still to do" item in the market summary about pinning 3.13 is done (`backend/.python-version`).
-- `pyproject.toml` still says `requires-python >=3.12` and ruff `py312`; PLAN requires 3.13.
 - A `.env` with `OPENROUTER_API_KEY` exists at the project root (gitignored).
 - Host: Windows 11, Docker 29, Node 24.
 - Preferred delivery order: live terminal in the browser first (watchlist streaming simulated prices in the dark UI), then trading, then AI.
@@ -81,8 +89,8 @@ All of PLAN.md is v1:
 |----------|-----------|---------|
 | All of PLAN.md is v1 | Its completion criteria define done | — Pending |
 | PLAN.md outranks `.planning/` | One stable contract, fewer restated rules | — Pending |
-| Live terminal first, then trading, then AI | Something visible early, grown in vertical slices | — Pending |
-| UI contract (`/gsd-ui-phase`) before the first frontend phase | PLAN.md fixes colors and contents but not the exact look | — Pending |
+| Live terminal first, then trading, then AI | Something visible early, grown in vertical slices | Phase 1 delivered the live terminal |
+| UI contract (`/gsd-ui-phase`) before the first frontend phase | PLAN.md fixes colors and contents but not the exact look | Good: UI audit 22/24 (code only), user approved the look |
 | One manual live OpenRouter chat check required | Mock mode cannot prove the real provider path | — Pending |
 | Massive mode not verified live; scripts run on Windows only | Simulator is the default; Windows is the available host | — Pending |
 | Add `chat_revision` to `users_profile` and `feed_status` | `chat_sequence` could not signal chat completion to other tabs | — Pending |
@@ -91,6 +99,9 @@ All of PLAN.md is v1:
 | Trade history panel and starter prompts in v1 | User request beyond the original PLAN | — Pending |
 | Pin LiteLLM exactly, re-check at install | Compromised releases reported on PyPI in 2026 | — Pending |
 | Skip GSD codebase map | Existing code is small and already documented | — Pending |
+| Human approval of lockfiles before the first install | Package compromises reported in 2026 | Approved 2026-11-29 |
+| Container runs as non-root uid 10001 | Limits what a compromised process can do | Good: fresh named volume is writable |
+| Database CHECK constraints (quantity > 0 and others) | User chose plan plus constraints | Phase 3: a full sell must delete the row, never set 0 first |
 
 ## Evolution
 
@@ -110,4 +121,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-29 after initialization*
+*Last updated: 2026-11-30 after Phase 1*
