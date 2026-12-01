@@ -93,6 +93,7 @@ function settleWaiting(base: WatchlistState, version: number): WatchlistState {
 /** One GET. Its result goes through reduceList, so a late or older answer never moves the screen back. */
 async function get(): Promise<void> {
   const mount = active;
+  if (mount === null) return;
   const generation = watchlistStore.get().generation;
   let body: WatchlistResponse | null = null;
   try {

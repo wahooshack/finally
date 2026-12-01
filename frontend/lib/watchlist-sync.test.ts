@@ -295,6 +295,25 @@ describe("mounting", () => {
     expect(state().tickers?.join()).toBe("AAPL");
     expect(state().version).toBe(1);
   });
+
+  it("a refetch after the cleanup writes nothing", async () => {
+    await started();
+    stop();
+    replies.GET = [{ json: listJson(5, ["LATE"]) }];
+    await refetch();
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().version).toBe(1);
+  });
+
+  it("a failed refetch after the cleanup arms no retry timer", async () => {
+    await started();
+    stop();
+    replies.GET = [{ reject: true }];
+    await refetch();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(count("GET")).toBe(1);
+  });
 });
 
 function deletes() {
