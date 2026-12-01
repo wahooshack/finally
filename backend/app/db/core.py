@@ -12,6 +12,7 @@ DEFAULT_TICKERS = ("AAPL", "GOOGL", "MSFT", "AMZN", "TSLA", "NVDA", "META", "JPM
 
 SCHEMA = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+BUSY_TIMEOUT_S = 5
 
 
 def default_db_path() -> Path:
@@ -21,8 +22,8 @@ def default_db_path() -> Path:
 
 
 def connect(path: Path) -> sqlite3.Connection:
-    """Open a connection with manual transaction control, foreign keys and a 5 s busy timeout."""
-    con = sqlite3.connect(path, timeout=5, autocommit=True)
+    """Open a connection with manual transaction control, foreign keys and the busy timeout."""
+    con = sqlite3.connect(path, timeout=BUSY_TIMEOUT_S, autocommit=True)
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA synchronous = NORMAL")
     return con
