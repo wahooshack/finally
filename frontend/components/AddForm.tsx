@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { addTicker } from "../lib/watchlist-sync";
+import { addTicker, clearMessage } from "../lib/watchlist-sync";
 
 const INPUT =
   "h-6 w-32 rounded-sm border border-line bg-bg px-2 text-xs text-text placeholder:text-muted " +
@@ -17,12 +17,11 @@ export function AddForm() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const ticker = value.trim();
-    if (pending || ticker === "") return;
+    if (pending) return;
     setPending(true);
-    const added = await addTicker(ticker);
+    const result = await addTicker(value);
     setPending(false);
-    if (added) setValue("");
+    if (result === "ok") setValue("");
     input.current?.focus();
   }
 
@@ -45,7 +44,10 @@ export function AddForm() {
         placeholder="Add ticker"
         value={value}
         readOnly={pending}
-        onChange={(event) => setValue(event.target.value.toUpperCase())}
+        onChange={(event) => {
+          clearMessage();
+          setValue(event.target.value.toUpperCase());
+        }}
         className={INPUT}
       />
       <button

@@ -51,9 +51,6 @@ export const connectionStore = createStore<Connection>(START);
 /** The latest feed_status event, or null before the first one on this page. */
 export const feedStore = createStore<FeedEvent | null>(null);
 
-/** The tickers the watchlist lists, in API order; source age considers only these. */
-export const tickersStore = createStore<string[]>([]);
-
 /** Shared one-second clock in epoch milliseconds, so aging rows turn Stale without messages. */
 export const clockStore = createStore(Date.now());
 

@@ -60,7 +60,7 @@ export type ListEvent =
   | { type: "restart" };
 
 /** Apply a GET result or a restart; a discarded event returns the same object. */
-export function reduceList(state: ListState, event: ListEvent): ListState {
+export function reduceList<S extends ListState>(state: S, event: ListEvent): S {
   if (event.type === "restart") return { ...state, generation: state.generation + 1, version: null };
   if (event.generation !== state.generation) return state;
   if (event.type === "failure") {

@@ -162,22 +162,33 @@ describe("refetch after a mutation", () => {
   });
 
   it("the announcement waits until a list with at least the answer's version is applied", async () => {
-    const first = gate();
-    replies.GET = [{ gate: first.promise, json: listJson(1, ["AAPL"]) }];
+    const [g1, g2, g3] = [gate(), gate(), gate()];
+    replies.GET = [
+      { gate: g1.promise, json: listJson(1, ["AAPL"]) },
+      { gate: g2.promise, json: listJson(1, ["AAPL"]) },
+      { gate: g3.promise, json: listJson(2, ["AAPL", "MSFT"]) },
+    ];
     await started();
-    server.version = 2;
-    server.tickers = ["AAPL", "MSFT"];
     replies.POST = [{ json: { status: "added", state_version: 2 } }];
     expect(await addTicker("MSFT")).toBe("ok");
     await flush();
     expect(state().announcement).toBe("");
 
-    first.open();
+    g1.open();
+    await flush();
+    expect(state().version).toBe(1);
+    expect(state().announcement).toBe("");
+    expect(count("GET")).toBe(3);
+
+    g3.open();
     await flush();
     expect(state().tickers?.join()).toBe("AAPL,MSFT");
-    expect(state().version).toBe(2);
     expect(state().announcement).toBe("MSFT added to the watchlist.");
     expect(state().reveal?.ticker).toBe("MSFT");
+
+    g2.open();
+    await flush();
+    expect(state().version).toBe(2);
   });
 
   it("issues one more GET when the applied list is still older than the answer", async () => {
