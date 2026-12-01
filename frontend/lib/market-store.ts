@@ -51,6 +51,9 @@ export const connectionStore = createStore<Connection>(START);
 /** The latest feed_status event, or null before the first one on this page. */
 export const feedStore = createStore<FeedEvent | null>(null);
 
+/** The backend session_id applied from feed_status; unlike feedStore it survives a reconnect. */
+export const sessionStore = createStore<string | null>(null);
+
 /** Shared one-second clock in epoch milliseconds, so aging rows turn Stale without messages. */
 export const clockStore = createStore(Date.now());
 

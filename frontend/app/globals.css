@@ -2,7 +2,7 @@
 
 @custom-variant full (@media (min-width: 1440px) and (min-height: 900px));
 
-@theme {
+@theme static {
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
   --color-bg: #0d1117;
   --color-panel: #161b22;
@@ -18,6 +18,8 @@
   --color-submit: #753991;
   --color-flash-up: rgb(63 185 80 / 0.28);
   --color-flash-down: rgb(248 81 73 / 0.28);
+  --color-chart-fill-top: rgba(32, 157, 215, 0.28);
+  --color-chart-fill-bottom: rgba(32, 157, 215, 0);
 }
 
 html {

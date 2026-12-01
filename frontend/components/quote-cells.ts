@@ -3,18 +3,10 @@
 import { useEffect, useRef } from "react";
 import { flashDirection } from "../lib/flash";
 import { formatChange, formatPrice } from "../lib/format";
-import { clockStore, quotesStore } from "../lib/market-store";
-import { effectiveStatus, toMillis } from "../lib/quote-status";
-import type { QuoteStatus } from "../lib/types";
+import { statusOf } from "../lib/live-quote";
+import { quotesStore } from "../lib/market-store";
 
 const FLASH_MS = 500;
-
-/** The status a row shows now: the quote's own, aged by the shared clock. */
-export function statusOf(ticker: string): QuoteStatus {
-  const q = quotesStore.get()[ticker];
-  if (!q) return "unavailable";
-  return effectiveStatus(q.status, toMillis(q.quoted_at), toMillis(q.fetched_at), clockStore.get());
-}
 
 /** Restart the CSS fade: snap to the tint, force a reflow, then let the transition run. */
 function restartFlash(el: HTMLElement, direction: "up" | "down") {
