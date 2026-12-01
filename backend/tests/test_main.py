@@ -1,11 +1,10 @@
 """Tests for the app factory wiring: one clock, one cache, working skeleton."""
 
-from fastapi.testclient import TestClient
-
 from app.db.core import DEFAULT_TICKERS
 from app.main import create_app
 from app.market.clock import iso_ms
 from app.market.simulator import SimulatorDataSource
+from tests.client import local_client
 from tests.manual_clock import ManualClock
 
 
@@ -37,7 +36,7 @@ def test_watchlist_route_serves_defaults_in_order(tmp_path):
     app = create_app(
         db_path=tmp_path / "f.db", clock=clock, source_factory=keeping_factory([])
     )
-    with TestClient(app) as client:
+    with local_client(app) as client:
         response = client.get("/api/watchlist")
     assert response.status_code == 200
     items = response.json()["items"]

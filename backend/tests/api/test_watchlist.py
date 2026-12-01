@@ -2,12 +2,11 @@
 
 import math
 
-from fastapi.testclient import TestClient
-
 from app.db.core import DEFAULT_TICKERS, connect, init_db
 from app.main import create_app
 from app.market.interface import MarketDataSource
 from app.market.simulator import SimulatorDataSource
+from tests.client import local_client
 from tests.manual_clock import ManualClock
 
 QUOTE_KEYS = {
@@ -64,7 +63,7 @@ def make_app(tmp_path, source_factory, clock=None):
 
 
 def test_watchlist_contract_with_simulator(tmp_path):
-    with TestClient(make_app(tmp_path, SimulatorDataSource)) as client:
+    with local_client(make_app(tmp_path, SimulatorDataSource)) as client:
         body = client.get("/api/watchlist").json()
     assert set(body) == {"state_version", "feed_status", "items"}
     assert body["state_version"] == 0
@@ -78,7 +77,7 @@ def test_watchlist_contract_with_simulator(tmp_path):
 
 
 def test_watchlist_without_quotes_is_unavailable(tmp_path):
-    with TestClient(make_app(tmp_path, SilentSource)) as client:
+    with local_client(make_app(tmp_path, SilentSource)) as client:
         body = client.get("/api/watchlist").json()
     assert body["feed_status"] == "starting"
     assert len(body["items"]) == 10
@@ -91,7 +90,7 @@ def test_watchlist_without_quotes_is_unavailable(tmp_path):
 
 def test_quotes_turn_stale_after_61_seconds_and_keep_their_price(tmp_path):
     clock = ManualClock()
-    with TestClient(make_app(tmp_path, PublishOnceSource, clock)) as client:
+    with local_client(make_app(tmp_path, PublishOnceSource, clock)) as client:
         fresh = client.get("/api/watchlist").json()["items"]
         clock.advance(61)
         stale = client.get("/api/watchlist").json()["items"]
@@ -116,7 +115,7 @@ def test_held_unwatched_ticker_is_tracked_but_not_listed(tmp_path):
         kept.append(PublishOnceSource(cache))
         return kept[0]
 
-    with TestClient(create_app(db_path=path, clock=clock, source_factory=factory)) as client:
+    with local_client(create_app(db_path=path, clock=clock, source_factory=factory)) as client:
         items = client.get("/api/watchlist").json()["items"]
     assert "ZZZ" in kept[0].get_tickers()
     assert "ZZZ" not in [i["ticker"] for i in items]
