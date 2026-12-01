@@ -82,7 +82,39 @@ first_line=$(curl -sN --max-time 3 "$BASE/api/stream/prices" | head -n 1 | tr -d
 [ "$first_line" = "event: feed_status" ] || fail "stream starts with '$first_line'"
 ok "stream starts with event: feed_status"
 
-before=$(curl -fs --max-time 5 "$BASE/api/watchlist" | grep -o '"ticker":"[A-Z]*"\|"added_at":"[^"]*"')
+list_watchlist() { curl -fs --max-time 5 "$BASE/api/watchlist" | grep -o '"ticker":"[A-Z]*"\|"added_at":"[^"]*"'; }
+status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" || true; }  # curl exits 23 on an early 403 reply
+new_id() { node -e 'console.log(crypto.randomUUID())'; }
+
+listed_before=$(list_watchlist)
+[ "$(status_of -H 'Host: evil.test' "$BASE/api/health")" = 400 ] || fail "foreign Host on /api/health is not 400"
+[ "$(status_of -H 'Host: evil.test' "$BASE/")" = 400 ] || fail "foreign Host on / is not 400"
+ok "foreign Host (evil.test) answers 400 on the API and the page"
+
+foreign=$(status_of -X POST -H 'Origin: http://evil.test' -H 'Content-Type: application/json' \
+  -d "{\"request_id\":\"$(new_id)\",\"ticker\":\"ZZFOREIGN\"}" "$BASE/api/watchlist")
+[ "$foreign" = 403 ] || fail "foreign Origin POST answered $foreign"
+[ "$(list_watchlist)" = "$listed_before" ] || fail "foreign Origin POST changed the watchlist"
+ok "foreign Origin (evil.test) POST answers 403 and changes nothing"
+
+[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 5 -X POST "$BASE/api/__test__/reset" || true)" = "404 application/json" ] \
+  || fail "/api/__test__/reset is not a JSON 404"
+ok "test control path answers a JSON 404"
+
+[ -z "$(docker exec "$NAME" find /app \( -name tests -o -name e2e_support \) -not -path '/app/.venv/*')" ] \
+  || fail "test code inside /app"
+ok "no tests directory and no fixture app in the image"
+
+add_id=$(new_id)
+add_body="{\"request_id\":\"$add_id\",\"ticker\":\"ZZTEST\"}"
+first=$(curl -s --max-time 5 -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "$add_body" "$BASE/api/watchlist")
+second=$(curl -s --max-time 5 -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' -d "$add_body" "$BASE/api/watchlist")
+[ "$(echo "$first" | tail -n 1)" = 200 ] || fail "add answered: $first"
+[ "$first" = "$second" ] || fail "replayed add differs: $first / $second"
+ok "add with a fresh id answers 200 and the same request replays the identical body"
+
+before=$(list_watchlist)
+[ "$(echo "$before" | grep -c '"ticker":"ZZTEST"')" = 1 ] || fail "ZZTEST is not listed exactly once"
 docker restart "$NAME" >/dev/null
 healthy=""
 for _ in $(seq 1 30); do
@@ -90,9 +122,10 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 [ -n "$healthy" ] || fail "health did not answer after restart"
-after=$(curl -fs --max-time 5 "$BASE/api/watchlist" | grep -o '"ticker":"[A-Z]*"\|"added_at":"[^"]*"')
+after=$(list_watchlist)
 [ "$before" = "$after" ] || fail "watchlist changed after restart"
-ok "ticker and added_at list unchanged after restart"
+[ "$(echo "$after" | grep -c '"ticker":"ZZTEST"')" = 1 ] || fail "added ticker is gone after restart"
+ok "ticker and added_at list, including the added ZZTEST, unchanged after restart"
 
 session_after=$(health_value session_id)
 [ -n "$session_after" ] && [ "$session_after" != "$session_before" ] || fail "session_id did not change ($session_after)"
