@@ -545,6 +545,49 @@ describe("restart", () => {
     expect(state().version).toBe(1);
   });
 
+  it("an add answered after the restart with an old, higher version only refetches and does not loop", async () => {
+    await started();
+    const held = gate();
+    replies.POST = [{ gate: held.promise, json: { status: "added", state_version: 9 } }];
+    const sending = addTicker("MSFT");
+    await flush();
+
+    server.version = 1;
+    restartWatchlist();
+    await flush();
+    replies.GET = [{}, { gate: never() }];
+    const before = count("GET");
+    held.open();
+    expect(await sending).toBe("ok");
+    await flush();
+
+    expect(count("GET")).toBe(before + 1);
+    expect(state().version).toBe(1);
+    expect(state().announcement).toBe("");
+    expect(state().reveal).toBeNull();
+  });
+
+  it("a remove answered after the restart with an old, higher version only refetches and does not loop", async () => {
+    await started();
+    const held = gate();
+    replies.DELETE = [{ gate: held.promise, json: { status: "removed", state_version: 9 } }];
+    const sending = removeTicker("AAPL");
+    await flush();
+
+    server.version = 1;
+    restartWatchlist();
+    await flush();
+    replies.GET = [{}, { gate: never() }];
+    const before = count("GET");
+    held.open();
+    await sending;
+    await flush();
+
+    expect(count("GET")).toBe(before + 1);
+    expect(state().version).toBe(1);
+    expect(state().announcement).toBe("");
+  });
+
   it("a lower state_version after the restart is applied once and does not start a GET loop", async () => {
     await started();
     server.version = 6;

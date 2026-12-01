@@ -141,8 +141,26 @@ export async function refetch(): Promise<void> {
   await get();
 }
 
-/** The backend restarted: forget the old session's deferred work and load the list again (stub). */
-export function restartWatchlist(): void {}
+/**
+ * The backend restarted. Rows, selection and stale stay; the message, the deferred work and the
+ * applied version go, the generation rises so no answer issued before is applied, and one GET starts.
+ * The highest version seen is reset too: a new session may count lower (a replaced database), and
+ * the tail of get() would otherwise refetch without end.
+ */
+export function restartWatchlist(): void {
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  waiting = [];
+  highestSeen = 0;
+  const before = watchlistStore.get();
+  watchlistStore.set({
+    ...reduceList(before, { type: "restart" }),
+    message: null,
+    announcement: "",
+    reveal: null,
+  });
+  void get();
+}
 
 /** Drop the mutation message, for the next keystroke. */
 export function clearMessage() {
@@ -185,6 +203,16 @@ function send(ticker: string): Promise<Outcome> {
   );
 }
 
+/**
+ * Queue deferred work for a mutation answer. An answer of a mutation sent before a restart belongs to
+ * the old session: its version and work are dropped, so only the refetch that follows remains.
+ */
+function track(sentIn: number, entry: Pending): void {
+  if (watchlistStore.get().generation !== sentIn) return;
+  highestSeen = Math.max(highestSeen, entry.version);
+  waiting.push(entry);
+}
+
 /** Add a ticker. The announcement and the scroll wait until the list on screen shows the change. */
 export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed"> {
   patch({ message: null, announcement: "" });
@@ -195,20 +223,21 @@ export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed
     return "invalid";
   }
 
+  const sentIn = watchlistStore.get().generation;
   const outcome = await send(ticker);
   const message = outcomeMessage("add", ticker, outcome);
   if (message) patch({ message });
 
   if (outcome.kind === "network") {
-    waiting.push({ ticker, version: 0, announce: null, reveal: null });
+    track(sentIn, { ticker, version: 0, announce: null, reveal: null });
     void refetch();
     return "failed";
   }
   if (outcome.code !== 200 || (outcome.status !== "added" && outcome.status !== "unchanged")) return "failed";
 
   const version = outcome.version ?? 0;
-  highestSeen = Math.max(highestSeen, version);
-  waiting.push(
+  track(
+    sentIn,
     outcome.status === "added"
       ? { ticker, version, announce: `${ticker} added to the watchlist.`, reveal: "scroll" }
       : { ticker, version, announce: null, reveal: "select" },
@@ -220,6 +249,7 @@ export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed
 /** Remove a ticker. The announcement waits until the list on screen no longer shows the row. */
 export async function removeTicker(ticker: string): Promise<void> {
   patch({ message: null, announcement: "" });
+  const sentIn = watchlistStore.get().generation;
   const outcome = await twice((id) =>
     attempt(`${API}/${encodeURIComponent(ticker)}?request_id=${id}`, { method: "DELETE" }),
   );
@@ -227,14 +257,13 @@ export async function removeTicker(ticker: string): Promise<void> {
   if (message) patch({ message });
 
   if (outcome.kind === "network" || outcome.code === 404) {
-    waiting.push({ ticker, version: 0, announce: null, reveal: null });
+    track(sentIn, { ticker, version: 0, announce: null, reveal: null });
     void refetch();
     return;
   }
   if (outcome.code !== 200 || outcome.status !== "removed") return;
 
   const version = outcome.version ?? 0;
-  highestSeen = Math.max(highestSeen, version);
-  waiting.push({ ticker, version, announce: `${ticker} removed from the watchlist.`, reveal: null });
+  track(sentIn, { ticker, version, announce: `${ticker} removed from the watchlist.`, reveal: null });
   void refetch();
 }

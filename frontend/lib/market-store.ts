@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { START, type Connection } from "./connection";
-import type { FeedEvent, QuoteFrame, WatchlistItem } from "./types";
+import type { FeedEvent, MarketMode, QuoteFrame, WatchlistItem } from "./types";
 
 export interface Store<T> {
   get: () => T;
@@ -53,6 +53,9 @@ export const feedStore = createStore<FeedEvent | null>(null);
 
 /** The backend session_id applied from feed_status; unlike feedStore it survives a reconnect. */
 export const sessionStore = createStore<string | null>(null);
+
+/** The restart strip: the new session and its market mode while shown, null when hidden or dismissed. */
+export const restartStore = createStore<{ sessionId: string; mode: MarketMode } | null>(null);
 
 /** Shared one-second clock in epoch milliseconds, so aging rows turn Stale without messages. */
 export const clockStore = createStore(Date.now());
