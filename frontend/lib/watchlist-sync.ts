@@ -49,15 +49,16 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let waiting: Pending[] = [];
 /** Highest state_version a mutation answer or a feed_status has reported. */
 let highestSeen = 0;
-/** Tickers with a mutation request in flight, with how many; they count as this tab's own change. */
-const inFlight = new Map<string, number>();
+/** Tickers with a mutation request in flight, with how many; they count as this tab's own change. One map per mount. */
+let inFlight = new Map<string, number>();
 
 function hold(ticker: string): () => void {
-  inFlight.set(ticker, (inFlight.get(ticker) ?? 0) + 1);
+  const mine = inFlight;
+  mine.set(ticker, (mine.get(ticker) ?? 0) + 1);
   return () => {
-    const left = (inFlight.get(ticker) ?? 1) - 1;
-    if (left > 0) inFlight.set(ticker, left);
-    else inFlight.delete(ticker);
+    const left = (mine.get(ticker) ?? 1) - 1;
+    if (left > 0) mine.set(ticker, left);
+    else mine.delete(ticker);
   };
 }
 
@@ -141,7 +142,10 @@ async function get(): Promise<void> {
   if (advanced && body.state_version < highestSeen) void refetch();
 }
 
-/** First load; returns the cleanup that stops the retry timer and drops answers still in flight. */
+/**
+ * First load; returns the cleanup that stops the retry timer and drops answers still in flight.
+ * The generation keeps rising across mounts, so a mutation sent by an older mount is never tracked.
+ */
 export function startWatchlist(): () => void {
   const mount = {};
   active = mount;
@@ -149,8 +153,8 @@ export function startWatchlist(): () => void {
   retryTimer = undefined;
   waiting = [];
   highestSeen = 0;
-  inFlight.clear();
-  watchlistStore.set(INITIAL);
+  inFlight = new Map();
+  watchlistStore.set({ ...INITIAL, generation: watchlistStore.get().generation + 1 });
   void get();
   return () => {
     if (active === mount) active = null;

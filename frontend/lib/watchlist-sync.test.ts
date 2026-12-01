@@ -305,6 +305,50 @@ describe("mounting", () => {
     expect(state().version).toBe(1);
   });
 
+  it("a mutation answered late by an old mount queues no work in the new one", async () => {
+    await started();
+    const held = gate();
+    replies.POST = [{ gate: held.promise, json: { status: "added", state_version: 9 } }];
+    const adding = addTicker("MSFT");
+    await flush();
+    stop();
+    await started();
+    held.open();
+    await adding;
+    await flush();
+
+    server.version = 9;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(9);
+    await flush();
+    expect(state().reveal).toBeNull();
+    expect(state().announcement).toBe("Watchlist updated in another tab.");
+  });
+
+  it("an old mount's finished request does not release the new mount's hold on a ticker", async () => {
+    await started();
+    const heldOld = gate();
+    replies.POST = [{ gate: heldOld.promise, status: 422, json: { detail: "x" } }];
+    const oldAdd = addTicker("MSFT");
+    await flush();
+    stop();
+    await started();
+    const heldNew = gate();
+    replies.POST = [{ gate: heldNew.promise, json: { status: "added", state_version: 2 } }];
+    const newAdd = addTicker("MSFT");
+    await flush();
+    heldOld.open();
+    await oldAdd;
+
+    server.version = 2;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(2);
+    await flush();
+    expect(state().announcement).toBe("");
+    heldNew.open();
+    await newAdd;
+  });
+
   it("a failed refetch after the cleanup arms no retry timer", async () => {
     await started();
     stop();
