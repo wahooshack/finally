@@ -38,7 +38,11 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
   - `market_mode` (class attribute): `"simulator"` or `"massive"`.
   - `feed_status` (abstract property): `starting` before the first success, `healthy` after a good step or poll (a poll with no tickers is healthy and calls nothing), `degraded` after a failed one, healthy again after the next success. The Massive 403 that switches to end-of-day mode is not a failure by itself.
 
-- **`MarketData(cache, source, read_tracked)`** (`service.py`) — The one object routes and the stream use. `read_tracked` is an async no-argument function returning the watchlist and position tickers; `start()` awaits it and starts the source with them, so held tickers are tracked. Properties `session_id`, `market_mode`, `feed_status`; `snapshot()`, `tickers(snap)` (source tickers united with quoted ones), `statuses(snap)`, `sse_payload(snap)`. It reads memory only and holds no clock; the reconcile loop, nudge and quote capture are later phases.
+- **`MarketData(cache, source, read_tracked)`** (`service.py`) — The one object routes and the stream use. `read_tracked` is an async no-argument function returning the watchlist and position tickers; `start()` awaits it and starts the source with them, so held tickers are tracked. Properties `session_id`, `market_mode`, `feed_status`; `snapshot()`, `tickers(snap)` (source tickers united with quoted ones), `statuses(snap)`, `sse_payload(snap)`, and `now()` (the cache clock, used for the server timestamps of mutations). Quote capture for trades is a later phase.
+  - `nudge()` asks the reconcile loop for a pass now; call it on the event loop thread only (routes are `async def` for that reason). `start()` registers the tracked set, then starts the loop.
+  - `reconcile()` makes the source track exactly the committed tracked set: additions first, then removals, each ascending; a failing ticker is logged, does not stop the rest, and is retried on the next pass (a nudge, or every 5 s). The loop survives a failing pass.
+  - Degraded status: `feed_status` is `degraded` while the last pass could not read or apply the tracked set, otherwise the source's own value. A failed subscription never rolls back the committed watchlist change.
+  - The simulator remembers the last price of a removed ticker, so a re-add resumes there and the session baseline in `PriceCache` is unchanged.
 
 ### App and routes
 
@@ -46,10 +50,29 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 
 - `GET /api/health` — exactly `status`, `market_mode`, `feed_status`, `session_id`; reads memory only, so it answers while a write transaction is held.
 - `GET /api/watchlist` — `state_version`, `feed_status` and items in `(added_at, ticker)` order, each with `ticker`, `added_at` and the 11 shared quote fields (null before a quote).
+- `POST /api/watchlist` `{request_id, ticker}` — 200 with `{request_id, ticker, status, state_version}`, status `added` or `unchanged` (an unchanged add keeps `added_at` and the version). The ticker is upper-cased and must match `^[A-Z.]{1,10}$`; unknown fields are 422. Nothing waits on the provider: the route nudges the reconcile loop after the commit.
+- `DELETE /api/watchlist/{ticker}?request_id=<uuid>` — 200 with status `removed`, or a stored 404 `{"detail": ...}` when absent. A held ticker keeps streaming: reconcile only drops tickers that are neither watched nor held.
+
+### Write path
+
+`run_mutation(path, request_id=, operation=, fields=, mutate=, now_ms=)` in `app/db/mutations.py` is the only way a request changes the database. It opens one connection and one `BEGIN IMMEDIATE`, checks request identity first, runs `mutate(con)`, stores the response in `operation_requests` and commits, so the change and its stored response are one atomic step. No network, provider or subscription call happens inside it; routes call it through `asyncio.to_thread` and call `market.nudge()` afterwards.
+
+- Same ID and same payload returns the stored status and body without running `mutate`; the payload hash covers the operation and the normalized business fields, never the ID. Same ID with another payload or endpoint is 409. A business rejection (the 404 above) is stored too and replays.
+- Malformed requests are 422 before any row is written. An unexpected exception rolls everything back, so a same-ID retry is safe.
+- A lock timeout (`BUSY_TIMEOUT_S`, 5 s, lowered by tests) is 503 `database busy, retry with the same request id` with no change.
+- `add_to_watchlist` sets `added_at = max(now, latest + 1 ms)` so a frozen or stepped-back clock still keeps insertion order.
+
+### Local-only guard
+
+`LocalOnly` (`app/api/local_only.py`) is pure ASGI middleware on the whole app, so SSE passes untouched. A `Host` other than `localhost` or `127.0.0.1` (any port) is 400 `invalid host`; a POST or DELETE with an `Origin` that differs from its own host is 403 `foreign origin`; a missing `Origin` is allowed. Tests build clients with `tests.client.local_client(app)`; a bare `TestClient` sends Host `testserver` and gets 400. Through the `next dev` proxy POST and DELETE answer 403 by design (the proxy sets Host to the backend while the browser's Origin stays `localhost:3000`), so editing is tested against build-and-serve.
+
+### E2E fixture app
+
+`tests/e2e_support/app.py` is test code only and is not in the image. It builds the real app over a scripted source, an offset clock and its own temporary database (`DB_PATH` is ignored, so a reset can only wipe that file) and serves `/api/__test__/{reset,quote,subscriptions,clock}` in front of it. Run it with `E2E_FIXTURE=1 bash test/run-local.sh` (port 8011); specs named `*.fixture.spec.ts` run only in that mode.
 
 ### Errors
 
-Every error is `{"detail": "<string>"}` (`app/api/errors.py`, installed by `install_error_handlers(app)`): HTTP errors keep their status and headers with `str(detail)`, validation errors are 422 built from `loc` and `msg` only (never the submitted value or an unknown field's name), and an unexpected exception is 500 `internal server error` with nothing else. `create_not_found_router()` answers 404 JSON for any method on `/api` and below, so unknown API paths never reach the static mount. **Every new API router must be included before the not-found router** in `create_app`, which is itself included just before the static mount. A wrong method on a real API path therefore answers 404, not 405. The 400, 409 and 503 mappings and the full validation matrix are Phase 2 and 3 work.
+Every error is `{"detail": "<string>"}` (`app/api/errors.py`, installed by `install_error_handlers(app)`): HTTP errors keep their status and headers with `str(detail)`, validation errors are 422 built from `loc` and `msg` only (never the submitted value or an unknown field's name), and an unexpected exception is 500 `internal server error` with nothing else. `create_not_found_router()` answers 404 JSON for any method on `/api` and below, so unknown API paths never reach the static mount. **Every new API router must be included before the not-found router** in `create_app`, which is itself included just before the static mount. A wrong method on a real API path therefore answers 404, not 405. The 409 and 503 come from `run_mutation` and the SQLite busy handler (see Write path); trade-specific 400 mappings are Phase 3 work.
 
 - **`create_market_data_source(cache)`** — Factory. Returns `MassiveDataSource` if `MASSIVE_API_KEY` is set, otherwise `SimulatorDataSource`.
 

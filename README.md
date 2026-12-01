@@ -4,7 +4,7 @@ An AI-powered trading workstation: live streaming prices, a simulated $10k portf
 
 ## Status
 
-The core market data subsystem (`backend/app/market/`) is built and tested; its quote-freshness work and the rest of the platform are in development. See [planning/MARKET_DATA_SUMMARY.md](planning/MARKET_DATA_SUMMARY.md) and [planning/PLAN.md](planning/PLAN.md).
+Built: the market data core (`backend/app/market/`), the live watchlist terminal with add and remove, per-ticker charts, restart handling and the local-only guard. Trading, portfolio views and the AI chat are in development. See [planning/MARKET_DATA_SUMMARY.md](planning/MARKET_DATA_SUMMARY.md) and [planning/PLAN.md](planning/PLAN.md).
 
 ## Features
 
@@ -46,17 +46,20 @@ npm --prefix frontend run dev    # http://localhost:3000, proxies /api to port 8
 cd backend && uv run pytest
 ```
 
+POST and DELETE through the `next dev` proxy answer 403 by design (the local-only Origin check), so editing is tested with build-and-serve (`test/run-local.sh`).
+
 ## Testing
 
 ```bash
 cd backend && uv run pytest && uv run ruff check app tests     # backend
 npm --prefix frontend test                                      # frontend logic
-bash test/run-local.sh fresh-start.spec.ts header.spec.ts       # browser specs against local uvicorn (port 8010)
-bash test/run-container.sh fresh-start.spec.ts resilience.spec.ts  # browser specs against the container (port 8000 must be free)
+bash test/run-local.sh                                          # all browser specs against local uvicorn (port 8010)
+E2E_FIXTURE=1 bash test/run-local.sh                            # fixture specs (*.fixture.spec.ts) against the scripted app (port 8011)
+bash test/run-container.sh                                      # all browser specs against the container (port 8000 must be free)
 bash test/container-smoke.sh                                    # image and container checks (port 8001)
 ```
 
-The container commands need Docker running. They use only the names `finally-e2e`, `finally-smoke` and their `-data` volumes, and the example env file. The resilience spec runs only in the container because it stops and starts it.
+Each script also takes spec file names to run only those. The container commands need Docker running. They use only the names `finally-e2e`, `finally-smoke` and their `-data` volumes, and the example env file. `resilience.spec.ts` and `restart.spec.ts` run only in the container because they stop and restart it (the local run skips them). The smoke script also checks that a foreign Host gets 400, a foreign Origin POST gets 403, and the image holds no test controls or test code.
 
 ## Environment Variables
 
