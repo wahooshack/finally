@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addTicker,
+  onStateVersion,
   refetch,
   removeTicker,
   restartWatchlist,
@@ -440,6 +441,153 @@ describe("selection", () => {
     await addTicker("AAPL");
     await flush();
     expect(state().selected).toBe("MSFT");
+  });
+});
+
+describe("changes from another tab", () => {
+  it("nothing is refetched while no list is applied, and a lower or equal version does nothing", async () => {
+    const first = gate();
+    replies.GET = [{ gate: first.promise }];
+    stop = startWatchlist();
+    await flush();
+    onStateVersion(5);
+    await flush();
+    expect(count("GET")).toBe(1);
+
+    first.open();
+    await flush();
+    expect(state().version).toBe(1);
+    const before = count("GET");
+    onStateVersion(1);
+    onStateVersion(0);
+    await flush();
+    expect(count("GET")).toBe(before);
+  });
+
+  it("a version seen while the first load runs makes one more GET after an older list was applied", async () => {
+    const first = gate();
+    replies.GET = [{ gate: first.promise, json: listJson(2, ["AAPL"]) }];
+    stop = startWatchlist();
+    await flush();
+    server.version = 3;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(3);
+    first.open();
+    await flush();
+    expect(count("GET")).toBe(2);
+    expect(state().version).toBe(3);
+    expect(state().tickers?.join()).toBe("AAPL,MSFT");
+  });
+
+  it("a higher version refetches once and is not a loop", async () => {
+    await started();
+    server.version = 5;
+    server.tickers = ["AAPL", "MSFT"];
+    const before = count("GET");
+    onStateVersion(5);
+    await flush();
+    expect(count("GET")).toBe(before + 1);
+    onStateVersion(5);
+    await flush();
+    expect(count("GET")).toBe(before + 1);
+    expect(state().version).toBe(5);
+  });
+
+  it("an added ticker is announced, and the message, selection and rows stay", async () => {
+    await started();
+    await addTicker("A1");
+    server.version = 2;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(2);
+    await flush();
+    expect(state().tickers?.join()).toBe("AAPL,MSFT");
+    expect(state().announcement).toBe("Watchlist updated in another tab.");
+    expect(state().message?.text).toBe("Tickers are 1 to 10 letters or dots.");
+    expect(state().selected).toBe("AAPL");
+    expect(state().reveal).toBeNull();
+  });
+
+  it("the selected ticker removed elsewhere falls back, sets the info message and its announcement", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    onStateVersion(2);
+    await flush();
+    expect(state().selected).toBe("AAPL");
+    expect(state().message).toEqual({ text: "MSFT was removed in another tab.", tone: "info", from: "sync" });
+    expect(state().announcement).toBe("MSFT was removed from the watchlist in another tab.");
+  });
+
+  it("an unselected ticker removed elsewhere keeps the selection and the message", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    select("AAPL");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    onStateVersion(2);
+    await flush();
+    expect(state().selected).toBe("AAPL");
+    expect(state().message).toBeNull();
+    expect(state().announcement).toBe("Watchlist updated in another tab.");
+  });
+
+  it("a feed_status that overtakes the POST answer is not announced as another tab's change", async () => {
+    await started();
+    const held = gate();
+    replies.POST = [{ gate: held.promise, json: { status: "added", state_version: 2 } }];
+    const sending = addTicker("MSFT");
+    await flush();
+    server.version = 2;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(2);
+    await flush();
+    expect(state().tickers?.join()).toBe("AAPL,MSFT");
+    expect(state().announcement).toBe("");
+
+    held.open();
+    await sending;
+    await flush();
+    expect(state().announcement).toBe("MSFT added to the watchlist.");
+  });
+
+  it("a ticker with a pending entry is own even when a feed_status list is applied first", async () => {
+    await started();
+    const held = gate();
+    replies.POST = [{ json: { status: "added", state_version: 2 } }];
+    replies.GET = [{ gate: held.promise, json: listJson(2, ["AAPL", "MSFT"]) }];
+    await addTicker("MSFT");
+    await flush();
+    server.version = 2;
+    server.tickers = ["AAPL", "MSFT"];
+    onStateVersion(2);
+    await flush();
+    expect(state().announcement).toBe("MSFT added to the watchlist.");
+  });
+
+  it("an event during a running retry loop folds into it", async () => {
+    await started();
+    replies.GET = [{ status: 500, json: {} }];
+    await refetch();
+    await flush();
+    expect(state().stale).toBe(true);
+    const before = count("GET");
+    onStateVersion(9);
+    await flush();
+    expect(count("GET")).toBe(before);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("the first list after a restart announces nothing, whatever differs", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    server.tickers = ["AAPL"];
+    restartWatchlist();
+    await flush();
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().announcement).toBe("");
+    expect(state().message).toBeNull();
   });
 });
 

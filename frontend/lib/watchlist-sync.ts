@@ -162,6 +162,9 @@ export function restartWatchlist(): void {
   void get();
 }
 
+/** A feed_status carried this state_version: remember it and refetch when it is newer than the list (stub). */
+export function onStateVersion(seen: number): void {}
+
 /** Drop the mutation message, for the next keystroke. */
 export function clearMessage() {
   if (watchlistStore.get().message) patch({ message: null });

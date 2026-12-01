@@ -98,6 +98,21 @@ export function removeTabIndex(ticker: string, selected: string | null, focused:
   return ticker === selected || ticker === focused ? 0 : -1;
 }
 
+/** True when a feed_status version is newer than the applied list; false while nothing is applied (stub). */
+export function shouldRefetch(applied: number | null, seen: number): boolean {
+  return false;
+}
+
+/** What another tab's change shows here, or null when the difference is only this tab's own (stub). */
+export function otherTabChange(
+  before: string[],
+  after: string[],
+  own: ReadonlySet<string>,
+  selected: string | null,
+): { announce: string; message: Message | null } | null {
+  return null;
+}
+
 /** Work that waits until a list with at least `version` is on screen. */
 export interface Pending {
   ticker: string;
