@@ -60,6 +60,7 @@ class GBMSimulator:
         self._tickers: list[str] = []
         self._prices: dict[str, float] = {}
         self._params: dict[str, dict[str, float]] = {}
+        self._last: dict[str, float] = {}  # price of each removed ticker, for re-adds
 
         # Cholesky decomposition of the correlation matrix (for correlated moves)
         self._cholesky: np.ndarray | None = None
@@ -129,7 +130,7 @@ class GBMSimulator:
         if ticker not in self._prices:
             return
         self._tickers.remove(ticker)
-        del self._prices[ticker]
+        self._last[ticker] = self._prices.pop(ticker)
         del self._params[ticker]
         self._rebuild_cholesky()
 
@@ -148,7 +149,10 @@ class GBMSimulator:
         if ticker in self._prices:
             return
         self._tickers.append(ticker)
-        self._prices[ticker] = SEED_PRICES.get(ticker, random.uniform(50.0, 300.0))
+        if ticker in self._last:
+            self._prices[ticker] = self._last[ticker]
+        else:
+            self._prices[ticker] = SEED_PRICES.get(ticker, random.uniform(50.0, 300.0))
         self._params[ticker] = TICKER_PARAMS.get(ticker, dict(DEFAULT_PARAMS))
 
     def _rebuild_cholesky(self) -> None:
