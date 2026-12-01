@@ -1,14 +1,29 @@
-"""Watchlist read route."""
+"""Watchlist routes: the read and the add."""
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict
 
+from app.api.fields import Ticker
 from app.db.core import read_watchlist
+from app.db.mutations import add_to_watchlist, run_mutation
 from app.market.quotes import quote_fields
 from app.market.service import MarketData
+
+
+class AddTicker(BaseModel):
+    """POST /api/watchlist body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    ticker: Ticker
 
 
 def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
@@ -25,5 +40,32 @@ def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
             for ticker, added_at in rows
         ]
         return {"state_version": state_version, "feed_status": market.feed_status, "items": items}
+
+    @router.post("/watchlist")
+    async def add_watchlist(body: AddTicker) -> JSONResponse:
+        """Add a ticker; the subscription follows the commit through the reconcile loop."""
+        request_id = str(body.request_id)
+        now_ms = int(market.now() * 1000)
+
+        def mutate(con):
+            status, version = add_to_watchlist(con, body.ticker, now_ms)
+            return 200, {
+                "request_id": request_id,
+                "ticker": body.ticker,
+                "status": status,
+                "state_version": version,
+            }
+
+        status, response = await asyncio.to_thread(
+            run_mutation,
+            db_path,
+            request_id=request_id,
+            operation="POST /api/watchlist",
+            fields={"ticker": body.ticker},
+            mutate=mutate,
+            now_ms=now_ms,
+        )
+        market.nudge()
+        return JSONResponse(response, status_code=status)
 
     return router

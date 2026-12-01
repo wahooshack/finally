@@ -6,6 +6,8 @@ interface PanelProps {
   className?: string;
   /** Show the title vertically in a narrow rail below the full layout size (AI Chat only). */
   rail?: boolean;
+  /** Controls right-aligned in the title bar. */
+  actions?: ReactNode;
   children: ReactNode;
 }
 
@@ -16,7 +18,7 @@ const RAIL_BAR =
   "full:border-line-subtle full:px-2 full:py-0 full:[writing-mode:horizontal-tb]";
 
 /** Framed panel: 28px title bar with an h2, body fills the rest. */
-export function Panel({ title, id, className = "", rail = false, children }: PanelProps) {
+export function Panel({ title, id, className = "", rail = false, actions, children }: PanelProps) {
   const titleId = `panel-${id}-title`;
   return (
     <section
@@ -27,6 +29,7 @@ export function Panel({ title, id, className = "", rail = false, children }: Pan
         <h2 id={titleId} className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">
           {title}
         </h2>
+        {actions ? <div className="ml-auto">{actions}</div> : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </section>
