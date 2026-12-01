@@ -8,7 +8,7 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 
-from app.market.clock import iso_from_ms
+from app.market.clock import iso_from_ms, ms_from_iso
 
 from .core import connect
 
@@ -63,7 +63,12 @@ def run_mutation(
 
 
 def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple[str, int]:
-    """Insert the ticker and bump state_version; an already listed ticker changes nothing."""
+    """Insert the ticker and bump state_version; an already listed ticker changes nothing.
+
+    The request time is taken before the lock wait, so without a guard an add that waited
+    would sort before one that committed first. added_at is therefore never below the latest
+    row plus one millisecond, which also covers a clock that steps back.
+    """
     listed = con.execute(
         "SELECT 1 FROM watchlist WHERE user_id = 'default' AND ticker = ?", (ticker,)
     ).fetchone()
@@ -72,9 +77,13 @@ def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple
             "SELECT state_version FROM users_profile WHERE user_id = 'default'"
         ).fetchone()
         return "unchanged", version
+    (latest,) = con.execute(
+        "SELECT MAX(added_at) FROM watchlist WHERE user_id = 'default'"
+    ).fetchone()
+    added_ms = now_ms if latest is None else max(now_ms, ms_from_iso(latest) + 1)
     con.execute(
         "INSERT INTO watchlist (user_id, ticker, added_at) VALUES ('default', ?, ?)",
-        (ticker, iso_from_ms(now_ms)),
+        (ticker, iso_from_ms(added_ms)),
     )
     (version,) = con.execute(
         "UPDATE users_profile SET state_version = state_version + 1 "

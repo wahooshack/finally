@@ -22,6 +22,11 @@ def iso_from_ms(ms: int) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
 
 
+def ms_from_iso(text: str) -> int:
+    """Parse an RFC 3339 UTC timestamp to integer epoch milliseconds, the inverse of iso_from_ms."""
+    return (datetime.fromisoformat(text) - _EPOCH) // timedelta(milliseconds=1)
+
+
 def iso_ms(ts: float | None) -> str | None:
     """Format Unix seconds as RFC 3339 UTC milliseconds, or None for None."""
     if ts is None:
