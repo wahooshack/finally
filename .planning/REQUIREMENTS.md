@@ -10,10 +10,10 @@
 ### Market Data
 
 - [x] **MKT-01**: User sees for every quote its source time and a `fresh`, `stale` or `unavailable` status, derived from one predicate on one injectable clock (PLAN 6)
-- [ ] **MKT-02**: User sees change since the backend session began, consistent for late-connecting browsers and across remove/re-add (PLAN 6)
+- [x] **MKT-02**: User sees change since the backend session began, consistent for late-connecting browsers and across remove/re-add (PLAN 6)
 - [x] **MKT-03**: Browser receives quotes for all tracked tickers over SSE, including tickers without a quote yet and status changes without a price change (PLAN 6)
 - [x] **MKT-04**: Browser receives a `feed_status` event first on every connection and whenever a field changes, plus a 15-second heartbeat (PLAN 6)
-- [ ] **MKT-05**: Watched and held tickers stay subscribed: reconciled at startup, after mutations and every 5 seconds, with failures retried and shown as degraded (PLAN 6)
+- [x] **MKT-05**: Watched and held tickers stay subscribed: reconciled at startup, after mutations and every 5 seconds, with failures retried and shown as degraded (PLAN 6)
 
 ### Platform
 
@@ -21,17 +21,17 @@
 - [ ] **PLAT-02**: User's cash, positions, watchlist, trades, chat and history survive a restart (PLAN 7, 12)
 - [x] **PLAT-03**: User can check `/api/health` for market mode, feed status and session ID (PLAN 8)
 - [ ] **PLAT-04**: Every API error is JSON `{"detail": "<string>"}` with the PLAN status code, including malformed, non-finite and wrong-type input and unknown `/api` paths (PLAN 8)
-- [ ] **PLAT-05**: Retrying a mutation with the same request ID returns the stored response and never runs it twice; a conflicting payload or endpoint returns 409 (PLAN 7)
-- [ ] **PLAT-06**: A failed or lock-timed-out mutation leaves no partial change, and a lock timeout returns 503 (PLAN 7)
-- [ ] **PLAT-07**: Requests with a foreign Host, and mutating requests with a foreign Origin, are rejected (PLAN 2)
+- [x] **PLAT-05**: Retrying a mutation with the same request ID returns the stored response and never runs it twice; a conflicting payload or endpoint returns 409 (PLAN 7)
+- [x] **PLAT-06**: A failed or lock-timed-out mutation leaves no partial change, and a lock timeout returns 503 (PLAN 7)
+- [x] **PLAT-07**: Requests with a foreign Host, and mutating requests with a foreign Origin, are rejected (PLAN 2)
 
 ### Watchlist
 
 - [x] **WATCH-01**: User sees 10 default tickers with live prices in PLAN order on first launch (PLAN 2, 7)
-- [ ] **WATCH-02**: User can add a ticker and sees it immediately, marked as waiting until a quote arrives (PLAN 6, 8)
+- [x] **WATCH-02**: User can add a ticker and sees it immediately, marked as waiting until a quote arrives (PLAN 6, 8)
 - [ ] **WATCH-03**: User can remove a ticker, including one with an open position, whose price keeps streaming (PLAN 6, 8)
 - [x] **WATCH-04**: User sees prices flash green or red on change and fade, with a non-color cue (PLAN 2, 10)
-- [ ] **WATCH-05**: User sees a sparkline per ticker that fills in since page load (PLAN 10)
+- [x] **WATCH-05**: User sees a sparkline per ticker that fills in since page load (PLAN 10)
 - [ ] **WATCH-06**: User can select a ticker to see its larger chart, with the PLAN fallback when it leaves the watchlist (PLAN 10)
 
 ### Trading
@@ -69,7 +69,7 @@
 - [ ] **UI-01**: User gets a dense dark terminal in the PLAN colors with all PLAN panels on one page (PLAN 2, 10)
 - [x] **UI-02**: User sees connection state, feed condition and source age in the header, separately (PLAN 10)
 - [ ] **UI-03**: User's open tabs show each other's trades, watchlist changes and chat, including chat completion (PLAN 6, 10)
-- [ ] **UI-04**: After a backend restart the UI resets quote and chart caches and explains that simulator prices reset (PLAN 6, 10)
+- [x] **UI-04**: After a backend restart the UI resets quote and chart caches and explains that simulator prices reset (PLAN 6, 10)
 - [ ] **UI-05**: User sees quotes go stale and trading disabled for them, even while disconnected (PLAN 10)
 - [ ] **UI-06**: User can do everything by keyboard, with visible focus, labels, and text or symbols alongside color, at 1024 x 768 (PLAN 2)
 - [ ] **UI-07**: UI stays bounded over long sessions: 1,000 points per ticker, 100 buffers, 50 chat messages, 4,000-character input with counter (PLAN 10)
@@ -140,22 +140,22 @@ Each requirement maps to exactly one phase: where its last clause can first be o
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | MKT-01 | Phase 1 | Complete |
-| MKT-02 | Phase 2 | Pending |
+| MKT-02 | Phase 2 | Complete |
 | MKT-03 | Phase 1 | Complete |
 | MKT-04 | Phase 1 | Complete |
-| MKT-05 | Phase 2 | Pending |
+| MKT-05 | Phase 2 | Complete |
 | PLAT-01 | Phase 1 | Complete |
 | PLAT-02 | Phase 6 | Pending |
 | PLAT-03 | Phase 1 | Complete |
 | PLAT-04 | Phase 3 | Pending |
-| PLAT-05 | Phase 2 | Pending |
-| PLAT-06 | Phase 2 | Pending |
-| PLAT-07 | Phase 2 | Pending |
+| PLAT-05 | Phase 2 | Complete |
+| PLAT-06 | Phase 2 | Complete |
+| PLAT-07 | Phase 2 | Complete |
 | WATCH-01 | Phase 1 | Complete |
-| WATCH-02 | Phase 2 | Pending |
+| WATCH-02 | Phase 2 | Complete |
 | WATCH-03 | Phase 3 | Pending |
 | WATCH-04 | Phase 1 | Complete |
-| WATCH-05 | Phase 2 | Pending |
+| WATCH-05 | Phase 2 | Complete |
 | WATCH-06 | Phase 3 | Pending |
 | TRADE-01 | Phase 3 | Pending |
 | TRADE-02 | Phase 3 | Pending |
@@ -181,7 +181,7 @@ Each requirement maps to exactly one phase: where its last clause can first be o
 | UI-01 | Phase 5 | Pending |
 | UI-02 | Phase 1 | Complete |
 | UI-03 | Phase 6 | Pending |
-| UI-04 | Phase 2 | Pending |
+| UI-04 | Phase 2 | Complete |
 | UI-05 | Phase 3 | Pending |
 | UI-06 | Phase 7 | Pending |
 | UI-07 | Phase 6 | Pending |
