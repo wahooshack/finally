@@ -310,6 +310,14 @@ test.describe("chart canvas", () => {
     }
   });
 
+  test("the series holds at most the 1,000 buffered points", async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, ["AAPL"]);
+    for (let n = 0; n <= 1000; n++) await send(page, live("AAPL", 190 + (n % 7), 100 + n));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "1000");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-drawn-count", "1000");
+  });
+
   test("switching to another ticker and back loses no point", async ({ page }) => {
     await open(page, ["AAPL", "MSFT"]);
     await send(page, live("AAPL", 190, 100), live("MSFT", 400, 100));
