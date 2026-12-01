@@ -1,4 +1,4 @@
-"""Watchlist routes: the read and the add."""
+"""Watchlist routes: the read, the add and the remove."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.api.fields import Ticker
 from app.db.core import read_watchlist
-from app.db.mutations import add_to_watchlist, run_mutation
+from app.db.mutations import add_to_watchlist, remove_from_watchlist, run_mutation
 from app.market.quotes import quote_fields
 from app.market.service import MarketData
 
@@ -62,6 +62,35 @@ def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
             request_id=request_id,
             operation="POST /api/watchlist",
             fields={"ticker": body.ticker},
+            mutate=mutate,
+            now_ms=now_ms,
+        )
+        market.nudge()
+        return JSONResponse(response, status_code=status)
+
+    @router.delete("/watchlist/{ticker}")
+    async def remove_watchlist(ticker: Ticker, request_id: UUID) -> JSONResponse:
+        """Remove a ticker; the source hears of it through the reconcile loop, which keeps held ones."""
+        request_id = str(request_id)
+        now_ms = int(market.now() * 1000)
+
+        def mutate(con):
+            version = remove_from_watchlist(con, ticker)
+            if version is None:
+                return 404, {"detail": f"{ticker} is not on the watchlist"}
+            return 200, {
+                "request_id": request_id,
+                "ticker": ticker,
+                "status": "removed",
+                "state_version": version,
+            }
+
+        status, response = await asyncio.to_thread(
+            run_mutation,
+            db_path,
+            request_id=request_id,
+            operation="DELETE /api/watchlist/{ticker}",
+            fields={"ticker": ticker},
             mutate=mutate,
             now_ms=now_ms,
         )

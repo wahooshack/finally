@@ -90,3 +90,17 @@ def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple
         "WHERE user_id = 'default' RETURNING state_version"
     ).fetchone()
     return "added", version
+
+
+def remove_from_watchlist(con: sqlite3.Connection, ticker: str) -> int | None:
+    """Delete the row and bump state_version; return the new version, None when not listed."""
+    removed = con.execute(
+        "DELETE FROM watchlist WHERE user_id = 'default' AND ticker = ?", (ticker,)
+    ).rowcount
+    if removed == 0:
+        return None
+    (version,) = con.execute(
+        "UPDATE users_profile SET state_version = state_version + 1 "
+        "WHERE user_id = 'default' RETURNING state_version"
+    ).fetchone()
+    return version
