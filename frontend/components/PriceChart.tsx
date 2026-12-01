@@ -24,8 +24,7 @@ const toData = (point: Point): AreaData<UTCTimestamp> => ({ time: point.time as 
 /**
  * The one main chart: an area of the selected ticker's buffer since page load. The chart is created once
  * in an effect and removed in its cleanup; a selection change loads that ticker's buffer with setData and
- * every later accepted point goes through update, so a user's pan is not reset by a tick. Once the buffer is
- * full each new second drops its oldest point, and the chart reloads the buffer to match.
+ * every later accepted point goes through update, so a user's pan is never reset by a tick.
  */
 export function PriceChart({ ticker }: { ticker: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -87,10 +86,7 @@ export function PriceChart({ ticker }: { ticker: string | null }) {
     const chart = chartRef.current!;
     const series = seriesRef.current!;
     const theme = chartTheme();
-    const showCount = () => {
-      el.dataset.pointCount = String(ticker === null ? 0 : pointsOf(ticker).length);
-      el.dataset.drawnCount = String(series.data().length);
-    };
+    const showCount = () => (el.dataset.pointCount = String(ticker === null ? 0 : pointsOf(ticker).length));
 
     const load = () => {
       series.setData(ticker === null ? [] : pointsOf(ticker).map(toData));
@@ -103,9 +99,9 @@ export function PriceChart({ ticker }: { ticker: string | null }) {
       ticker === null
         ? () => {}
         : subscribeSeries(ticker, (change) => {
-            if (change.kind === "reset" || change.trimmed) return load();
-            series.update(toData(change.point));
+            if (change.kind === "reset") return load();
             showCount();
+            series.update(toData(change.point));
             if (pointsOf(ticker).length <= FIT_POINTS) chart.timeScale().fitContent();
           });
 
