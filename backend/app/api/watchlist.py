@@ -6,7 +6,8 @@ import asyncio
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -24,6 +25,17 @@ class AddTicker(BaseModel):
 
     request_id: UUID
     ticker: Ticker
+
+
+def only_request_id(request: Request) -> None:
+    """Reject a query key other than request_id, as the POST body forbids extra fields."""
+    if request.query_params.keys() - {"request_id"}:
+        error = {
+            "type": "extra_forbidden",
+            "loc": ("query", "extra"),
+            "msg": "Extra inputs are not permitted",
+        }
+        raise RequestValidationError([error])
 
 
 def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
@@ -68,7 +80,7 @@ def create_watchlist_router(market: MarketData, db_path: Path) -> APIRouter:
         market.nudge()
         return JSONResponse(response, status_code=status)
 
-    @router.delete("/watchlist/{ticker}")
+    @router.delete("/watchlist/{ticker}", dependencies=[Depends(only_request_id)])
     async def remove_watchlist(ticker: Ticker, request_id: UUID) -> JSONResponse:
         """Remove a ticker; the source hears of it through the reconcile loop, which keeps held ones."""
         request_id = str(request_id)

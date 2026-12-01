@@ -262,6 +262,16 @@ class TestRemove:
         assert "AAPL" not in listed and len(listed) == 9
         assert state(tmp_path) == (9, 1, 1)
 
+    def test_unknown_query_key_is_422_and_changes_nothing(self, tmp_path):
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = client.delete(
+                "/api/watchlist/AAPL", params={"request_id": new_id(), "zzmarker": 1}
+            )
+        assert response.status_code == 422
+        assert isinstance(response.json()["detail"], str)
+        assert "zzmarker" not in response.json()["detail"]
+        assert state(tmp_path) == (10, 0, 0)
+
     def test_lower_case_path_ticker_works(self, tmp_path):
         with local_client(make_app(tmp_path, SilentSource)) as client:
             response = delete(client, "msft")
