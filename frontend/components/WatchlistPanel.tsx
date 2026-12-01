@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "../lib/market-store";
 import { connectStream } from "../lib/stream-client";
-import { startWatchlist, watchlistStore } from "../lib/watchlist-sync";
+import { focusAfterRemoval, removeTabIndex } from "../lib/watchlist-state";
+import { removeTicker, startWatchlist, watchlistStore } from "../lib/watchlist-sync";
 import { AddForm } from "./AddForm";
 import { Banner } from "./Banner";
 import { MessageLine } from "./MessageLine";
@@ -20,6 +21,26 @@ export function WatchlistPanel() {
   const stale = useStore(watchlistStore, (s) => s.stale);
   const announcement = useStore(watchlistStore, (s) => s.announcement);
   const reveal = useStore(watchlistStore, (s) => s.reveal);
+  const selected = useStore(watchlistStore, (s) => s.selected);
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  const [focused, setFocused] = useState<string | null>(null);
+  const focusedRef = useRef<string | null>(null);
+  const shown = useRef<string[] | null>(null);
+
+  function focusRow(ticker: string | null) {
+    focusedRef.current = ticker;
+    setFocused(ticker);
+  }
+
+  async function remove(ticker: string) {
+    setRemoving((current) => new Set(current).add(ticker));
+    await removeTicker(ticker);
+    setRemoving((current) => {
+      const next = new Set(current);
+      next.delete(ticker);
+      return next;
+    });
+  }
 
   useEffect(() => {
     const stopList = startWatchlist();
@@ -29,6 +50,20 @@ export function WatchlistPanel() {
       stopStream();
     };
   }, []);
+
+  /** Browsers do not reliably fire blur for a removed element, so the remembered row is the signal. */
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = tickers;
+    if (!before || !tickers) return;
+    const { move, target } = focusAfterRemoval(before, tickers, focusedRef.current);
+    if (!move) return;
+    const next = target
+      ? document.querySelector<HTMLElement>(`[data-testid="row-select-${target}"]`)
+      : document.querySelector<HTMLElement>('[data-testid="watchlist-add-input"]');
+    next?.focus();
+    focusRow(target);
+  }, [tickers]);
 
   useEffect(() => {
     if (reveal) {
@@ -57,7 +92,18 @@ export function WatchlistPanel() {
           className="min-h-0 flex-1 overflow-y-auto"
         >
           {tickers.map((ticker) => (
-            <WatchlistRow key={ticker} ticker={ticker} />
+            <WatchlistRow
+              key={ticker}
+              ticker={ticker}
+              selected={ticker === selected}
+              removing={removing.has(ticker)}
+              removeTabIndex={removeTabIndex(ticker, selected, focused)}
+              onRemove={() => void remove(ticker)}
+              onFocusRow={() => focusRow(ticker)}
+              onBlurRow={(next, row) => {
+                if (!(next instanceof Node && row.contains(next))) focusRow(null);
+              }}
+            />
           ))}
         </ul>
       )}
