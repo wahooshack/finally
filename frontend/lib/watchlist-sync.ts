@@ -1,4 +1,5 @@
 import { createStore, quotesStore, seedQuotes } from "./market-store";
+import { keepBuffer, pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
 import {
@@ -14,6 +15,9 @@ import {
 
 const RETRY_MS = 3000;
 const API = "/api/watchlist";
+
+/** Tickers with an open position. Phase 2 has no holdings; Phase 3 replaces this with the real set. */
+const HELD: ReadonlySet<string> = new Set();
 
 export interface WatchlistState extends ListState {
   message: Message | null;
@@ -43,6 +47,11 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let waiting: Pending[] = [];
 /** Highest state_version any mutation answer has reported. */
 let highestSeen = 0;
+
+/** True while the ticker is watched or held: the one rule for frame filtering and buffer pruning. */
+export function isDisplayed(ticker: string): boolean {
+  return keepBuffer(ticker, new Set(watchlistStore.get().tickers ?? []), HELD);
+}
 
 function patch(change: Partial<WatchlistState>) {
   watchlistStore.set({ ...watchlistStore.get(), ...change });
@@ -105,6 +114,7 @@ async function get(): Promise<void> {
   const settled = settleWaiting(next, body.state_version);
   const selected = resolveSelection(settled.selected, body.items.map((item) => item.ticker));
   watchlistStore.set({ ...settled, selected });
+  pruneSeries(isDisplayed);
   if (body.state_version < highestSeen) void refetch();
 }
 

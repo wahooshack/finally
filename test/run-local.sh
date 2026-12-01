@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-[ -d frontend/node_modules ] || npm --prefix frontend ci --ignore-scripts
+[ -d frontend/node_modules/lightweight-charts ] || npm --prefix frontend ci --ignore-scripts
 [ -d test/node_modules ] || npm --prefix test ci --ignore-scripts
 
 npm --prefix frontend run build

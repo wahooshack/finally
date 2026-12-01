@@ -1,11 +1,13 @@
 "use client";
 
 import { formatSourceTime } from "../lib/format";
+import { statusOf } from "../lib/live-quote";
 import { clockStore, quotesStore, useStores } from "../lib/market-store";
 import type { QuoteStatus } from "../lib/types";
 import { select } from "../lib/watchlist-sync";
-import { statusOf, useChangeCell, usePriceCell } from "./quote-cells";
+import { useChangeCell, usePriceCell } from "./quote-cells";
 import { RemoveButton } from "./RemoveButton";
+import { Sparkline } from "./Sparkline";
 import { StatusShape } from "./StatusShape";
 
 const WORD: Record<QuoteStatus, string> = {
@@ -113,11 +115,7 @@ export function WatchlistRow({
           </span>
         </div>
       </div>
-      <div
-        aria-hidden="true"
-        data-testid={`row-sparkline-${ticker}`}
-        className="h-10 w-18 shrink-0"
-      />
+      <Sparkline ticker={ticker} />
       <RemoveButton ticker={ticker} pending={removing} tabIndex={removeTabIndex} onRemove={onRemove} />
     </li>
   );

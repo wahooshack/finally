@@ -1,6 +1,9 @@
 import { backoffMs, onError, onOpen, onTick, START } from "./connection";
-import { clockStore, connectionStore, feedStore, quotesStore, startClock } from "./market-store";
+import { filterFrame } from "./frame";
+import { clockStore, connectionStore, feedStore, quotesStore, sessionStore, startClock } from "./market-store";
+import { pushFrame } from "./series";
 import type { FeedEvent, QuoteFrame } from "./types";
+import { isDisplayed } from "./watchlist-sync";
 
 const STREAM_URL = "/api/stream/prices";
 /** EventSource.CLOSED; the browser gave up on the stream and will not retry by itself. */
@@ -35,9 +38,15 @@ export function connectStream(): () => void {
       connectionStore.set(onError(connectionStore.get(), Date.now(), closed));
       if (closed) reopen = setTimeout(open, backoffMs(attempt++));
     };
-    es.onmessage = (event) => quotesStore.set(JSON.parse(event.data) as QuoteFrame);
+    es.onmessage = (event) => {
+      const frame = filterFrame(JSON.parse(event.data) as QuoteFrame, isDisplayed, sessionStore.get());
+      quotesStore.set(frame);
+      pushFrame(frame);
+    };
     es.addEventListener("feed_status", (event) => {
-      feedStore.set(JSON.parse((event as MessageEvent).data) as FeedEvent);
+      const feed = JSON.parse((event as MessageEvent).data) as FeedEvent;
+      sessionStore.set(feed.session_id);
+      feedStore.set(feed);
     });
   }
 
