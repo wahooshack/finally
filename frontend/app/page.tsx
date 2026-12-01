@@ -1,3 +1,4 @@
+import { ChartPanel } from "../components/ChartPanel";
 import { Header } from "../components/Header";
 import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
@@ -24,7 +25,7 @@ export default function Page() {
         </div>
         <div className="min-h-0 overflow-y-auto" data-testid="center-column">
           <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
-            <Placeholder title="Chart" id="chart" className="col-span-2" />
+            <ChartPanel />
             <Placeholder title="Heatmap" id="heatmap" />
             <Placeholder title="P&L" id="pnl" />
             <Placeholder title="Positions" id="positions" className="col-span-2 full:col-span-1" />
