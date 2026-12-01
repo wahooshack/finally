@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 
 from .cache import CacheSnapshot, PriceCache
@@ -9,12 +11,15 @@ from .freshness import QuoteStatus
 from .interface import FeedStatus, MarketDataSource, MarketMode
 from .quotes import sse_entry
 
+logger = logging.getLogger(__name__)
+
 
 class MarketData:
     """Owns the source lifecycle and answers market questions from memory only.
 
-    read_tracked returns the committed watchlist and position tickers; it is
-    awaited once at start so held tickers are registered with the source.
+    read_tracked returns the committed watchlist and position tickers. It is
+    awaited at start so held tickers are registered with the source, and by the
+    reconcile loop, which runs after every nudge and every reconcile_every seconds.
     """
 
     def __init__(
@@ -22,10 +27,15 @@ class MarketData:
         cache: PriceCache,
         source: MarketDataSource,
         read_tracked: Callable[[], Awaitable[set[str]]],
+        *,
+        reconcile_every: float = 5.0,
     ) -> None:
         self._cache = cache
         self._source = source
         self._read_tracked = read_tracked
+        self._reconcile_every = reconcile_every
+        self._wake = asyncio.Event()
+        self._task: asyncio.Task | None = None
 
     @property
     def session_id(self) -> str:
@@ -39,12 +49,48 @@ class MarketData:
     def feed_status(self) -> FeedStatus:
         return self._source.feed_status
 
+    def now(self) -> float:
+        """The cache clock, for the server timestamps of mutations."""
+        return self._cache.now()
+
     async def start(self) -> None:
-        """Register every watchlist and held ticker with the source."""
+        """Register every watchlist and held ticker with the source, then start the reconcile loop."""
         await self._source.start(sorted(await self._read_tracked()))
+        self._task = asyncio.create_task(self._reconcile_loop(), name="reconcile-loop")
 
     async def stop(self) -> None:
+        """Stop the reconcile loop before the source."""
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+            self._task = None
         await self._source.stop()
+
+    def nudge(self) -> None:
+        """Ask for a reconcile pass now; call on the event loop thread only."""
+        self._wake.set()
+
+    async def reconcile(self) -> None:
+        """One pass: make the source track exactly the committed watchlist and held tickers."""
+        wanted = await self._read_tracked()
+        have = set(self._source.get_tickers())
+        for ticker in sorted(wanted - have):
+            await self._source.add_ticker(ticker)
+        for ticker in sorted(have - wanted):
+            await self._source.remove_ticker(ticker)
+
+    async def _reconcile_loop(self) -> None:
+        """Run one pass per nudge or timeout; a failing pass is logged and the loop goes on."""
+        while True:
+            try:
+                await asyncio.wait_for(self._wake.wait(), self._reconcile_every)
+            except TimeoutError:
+                pass
+            self._wake.clear()
+            try:
+                await self.reconcile()
+            except Exception:
+                logger.exception("reconcile pass failed")
 
     def snapshot(self) -> CacheSnapshot:
         """One consistent cache view; build a whole response from it."""

@@ -1,54 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { quotesStore, seedQuotes, tickersStore } from "../lib/market-store";
+import { useEffect } from "react";
+import { useStore } from "../lib/market-store";
 import { connectStream } from "../lib/stream-client";
-import type { WatchlistResponse } from "../lib/types";
+import { startWatchlist, watchlistStore } from "../lib/watchlist-sync";
+import { AddForm } from "./AddForm";
 import { Banner } from "./Banner";
 import { Panel } from "./Panel";
 import { WatchlistRow } from "./WatchlistRow";
 
-const RETRY_MS = 3000;
 const LINE = "flex flex-1 items-center justify-center p-4 text-xs text-muted";
 
 /** Live watchlist: the REST list seeds the rows, the SSE frames feed the quote store. */
 export function WatchlistPanel() {
-  const [tickers, setTickers] = useState<string[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const tickers = useStore(watchlistStore, (s) => s.tickers);
+  const failed = useStore(watchlistStore, (s) => s.loadFailed);
+  const message = useStore(watchlistStore, (s) => s.message);
 
   useEffect(() => {
-    let cancelled = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-
-    async function load() {
-      try {
-        const response = await fetch("/api/watchlist");
-        if (!response.ok) throw new Error(`status ${response.status}`);
-        const body: WatchlistResponse = await response.json();
-        if (cancelled) return;
-        quotesStore.set(seedQuotes(quotesStore.get(), body.items));
-        const listed = body.items.map((item) => item.ticker);
-        tickersStore.set(listed);
-        setTickers(listed);
-        setFailed(false);
-      } catch {
-        if (cancelled) return;
-        setFailed(true);
-        retry = setTimeout(load, RETRY_MS);
-      }
-    }
-
-    load();
+    const stopList = startWatchlist();
     const stopStream = connectStream();
     return () => {
-      cancelled = true;
-      clearTimeout(retry);
+      stopList();
       stopStream();
     };
   }, []);
 
   return (
-    <Panel title="Watchlist" id="watchlist" className="flex-1">
+    <Panel title="Watchlist" id="watchlist" className="flex-1" actions={<AddForm />}>
+      <div
+        role="alert"
+        id="watchlist-message"
+        data-testid="watchlist-message"
+        className={`shrink-0 overflow-hidden px-2 text-xs leading-6 ${
+          message ? "h-6" : "h-0"
+        } ${message?.tone === "error" ? "text-down" : "text-muted"}`}
+      >
+        {message?.text}
+      </div>
       <Banner />
       {tickers === null ? (
         <div className={LINE}>{failed ? "Could not load the watchlist. Retrying." : "Loading watchlist"}</div>
