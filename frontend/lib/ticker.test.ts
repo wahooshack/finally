@@ -30,6 +30,10 @@ describe("tickerError", () => {
     expect(tickerError("A B")).toBe(FORMAT);
   });
 
+  it.each([".", "..", "...."])("rejects %j, which has no letter", (ticker) => {
+    expect(tickerError(ticker)).toBe(FORMAT);
+  });
+
   it("accepts a dotted ticker", () => {
     expect(tickerError("BRK.B")).toBeNull();
   });

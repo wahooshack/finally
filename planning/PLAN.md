@@ -338,7 +338,7 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
 ### Rules
 
 - **Errors** have shape `{"detail": "..."}`. Use a custom validation mapping so malformed JSON, missing/unknown fields, invalid UUID/ticker/side, non-finite or out-of-range numbers, and wrong types produce 422 with a string `detail`. Use 400 for business rejections (insufficient cash/shares, unavailable/stale quote), 404 for removing an absent watchlist entry, 409 for request-ID conflicts, and 503 for database contention. Chat action business failures are recorded in its 200 response instead.
-- **Ticker validation**: tickers are uppercased and must match `^[A-Z.]{1,10}$`. No external lookup.
+- **Ticker validation**: tickers are uppercased and must match `^(?=.*[A-Z])[A-Z.]{1,10}$` (at least one letter, so a dots-only ticker cannot become an undeletable URL path segment). No external lookup.
 - **Trading rules**:
   - A trade fills at one fresh cached price. Outcomes per ticker state, including the automatic watchlist add, follow the table in Section 6.
   - Buys update `avg_cost` as a weighted average. Sells leave `avg_cost` unchanged.

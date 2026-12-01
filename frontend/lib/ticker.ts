@@ -1,4 +1,4 @@
-const FORMAT = /^[A-Z.]{1,10}$/;
+const FORMAT = /^(?=.*[A-Z])[A-Z.]{1,10}$/;
 
 /** The ticker as it is sent: surrounding space removed, upper case. */
 export function normalizeTicker(raw: string): string {

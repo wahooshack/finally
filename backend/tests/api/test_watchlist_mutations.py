@@ -189,6 +189,9 @@ class TestInvalid:
             {"json": {"request_id": new_id(), "ticker": ""}},
             {"json": {"request_id": new_id(), "ticker": "PYPL\n"}},
             {"json": {"request_id": new_id(), "ticker": 5}},
+            {"json": {"request_id": new_id(), "ticker": "."}},
+            {"json": {"request_id": new_id(), "ticker": ".."}},
+            {"json": {"request_id": new_id(), "ticker": "...."}},
             {
                 "content": '{"request_id": "%s", "ticker": "PYPL"}' % new_id(),
                 "headers": {"content-type": "text/plain"},
@@ -196,7 +199,8 @@ class TestInvalid:
         ],
         ids=[
             "malformed", "no-request-id", "no-ticker", "extra-field", "bad-uuid", "digits",
-            "eleven-letters", "empty", "trailing-newline", "number", "text-plain",
+            "eleven-letters", "empty", "trailing-newline", "number", "dot", "two-dots", "four-dots",
+            "text-plain",
         ],
     )
     def test_422_with_string_detail_and_no_operation_row(self, tmp_path, kwargs):
