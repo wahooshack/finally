@@ -26,7 +26,7 @@ async function open(page: Page, tickers: string[] = TEN) {
 
 /** The same, on a fake clock that stands still until a test runs it. */
 async function openPaused(page: Page, tickers: string[] = TEN) {
-  await page.clock.install({ time: new Date("2026-11-16T15:00:00.000Z") });
+  await page.clock.install({ time: new Date("2026-11-16T14:59:51.000Z") }); // nine seconds early: a slow load cannot pass the pause
   const server = await open(page, tickers);
   await page.clock.pauseAt(new Date("2026-11-16T15:00:01.000Z"));
   return server;

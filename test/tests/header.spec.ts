@@ -34,11 +34,11 @@ function feedEvent(overrides: Partial<FeedEvent> = {}): FeedEvent {
 
 /** Open the page on a fake clock paused one second after T0; the stream stays connecting. */
 async function open(page: Page, items: WatchlistItem[] = TEN.map((t) => quote(t))) {
-  await page.clock.install({ time: new Date(T0) });
+  await page.clock.install({ time: new Date(Date.parse(T0) - 9000) }); // nine seconds early: a slow load cannot pass the pause
   await installFakeStream(page, items);
   await page.goto("/");
   await expect(page.getByTestId(`watchlist-row-${items[0].ticker}`)).toBeVisible();
-  await page.clock.pauseAt(new Date("2026-11-16T15:00:01.000Z"));
+  await page.clock.pauseAt(new Date(Date.parse(T0) + 1000));
 }
 
 async function connect(page: Page, event: FeedEvent = feedEvent()) {

@@ -25,11 +25,11 @@ function fresh(ticker: string, value: number, baseline: number | null, percent: 
 
 /** Open the page on a fake clock paused one second after T0, so row ages are exact. */
 async function open(page: Page, items: WatchlistItem[]) {
-  await page.clock.install({ time: new Date(T0) });
+  await page.clock.install({ time: new Date(Date.parse(T0) - 9000) }); // nine seconds early: a slow load cannot pass the pause
   await installFakeStream(page, items);
   await page.goto("/");
   await expect(row(page, items[0].ticker)).toBeVisible();
-  await page.clock.pauseAt(new Date("2026-11-16T15:00:01.000Z"));
+  await page.clock.pauseAt(new Date(Date.parse(T0) + 1000));
 }
 
 test("positive, negative, zero and null session changes show sign, colour and baseline title", async ({
