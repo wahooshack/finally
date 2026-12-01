@@ -36,6 +36,7 @@ class MarketData:
         self._reconcile_every = reconcile_every
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
+        self._reconcile_failed = False
 
     @property
     def session_id(self) -> str:
@@ -47,7 +48,8 @@ class MarketData:
 
     @property
     def feed_status(self) -> FeedStatus:
-        return self._source.feed_status
+        """Degraded while the last pass could not read or apply the tracked set, else the source's own."""
+        return "degraded" if self._reconcile_failed else self._source.feed_status
 
     def now(self) -> float:
         """The cache clock, for the server timestamps of mutations."""
@@ -71,13 +73,26 @@ class MarketData:
         self._wake.set()
 
     async def reconcile(self) -> None:
-        """One pass: make the source track exactly the committed watchlist and held tickers."""
+        """One pass: make the source track exactly the committed watchlist and held tickers.
+
+        Additions run before removals, each in ascending order. A failing ticker does
+        not stop the rest; it is tried again on the next pass.
+        """
         wanted = await self._read_tracked()
         have = set(self._source.get_tickers())
-        for ticker in sorted(wanted - have):
-            await self._source.add_ticker(ticker)
-        for ticker in sorted(have - wanted):
-            await self._source.remove_ticker(ticker)
+        results = [await self._apply(self._source.add_ticker, t) for t in sorted(wanted - have)]
+        results += [await self._apply(self._source.remove_ticker, t) for t in sorted(have - wanted)]
+        self._reconcile_failed = not all(results)
+
+    @staticmethod
+    async def _apply(call: Callable[[str], Awaitable[None]], ticker: str) -> bool:
+        """Run one subscription call; log and report a failure instead of raising."""
+        try:
+            await call(ticker)
+        except Exception:
+            logger.exception("subscription update failed for %s", ticker)
+            return False
+        return True
 
     async def _reconcile_loop(self) -> None:
         """Run one pass per nudge or timeout; a failing pass is logged and the loop goes on."""
@@ -91,6 +106,7 @@ class MarketData:
                 await self.reconcile()
             except Exception:
                 logger.exception("reconcile pass failed")
+                self._reconcile_failed = True
 
     def snapshot(self) -> CacheSnapshot:
         """One consistent cache view; build a whole response from it."""
