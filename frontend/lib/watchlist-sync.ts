@@ -4,6 +4,7 @@ import type { WatchlistResponse } from "./types";
 import {
   outcomeMessage,
   reduceList,
+  resolveSelection,
   settle,
   type ListState,
   type Message,
@@ -101,7 +102,9 @@ async function get(): Promise<void> {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   quotesStore.set(seedQuotes(quotesStore.get(), body.items));
-  watchlistStore.set(settleWaiting(next, body.state_version));
+  const settled = settleWaiting(next, body.state_version);
+  const selected = resolveSelection(settled.selected, body.items.map((item) => item.ticker));
+  watchlistStore.set({ ...settled, selected });
   if (body.state_version < highestSeen) void refetch();
 }
 
@@ -133,29 +136,40 @@ export function clearMessage() {
   if (watchlistStore.get().message) patch({ message: null });
 }
 
-async function attempt(init: RequestInit): Promise<Outcome> {
-  const response = await fetch(API, init);
+/** Make the ticker the one the chart shows. */
+export function select(ticker: string) {
+  patch({ selected: ticker });
+}
+
+async function attempt(url: string, init: RequestInit): Promise<Outcome> {
+  const response = await fetch(url, init);
   if (response.status !== 200) return { kind: "answer", code: response.status, status: null, version: null };
   const body = await response.json();
   return { kind: "answer", code: 200, status: body.status, version: body.state_version ?? 0 };
 }
 
 /** One request ID per call; a rejected fetch or an unreadable 200 body is sent once more with the same ID. */
-async function send(ticker: string): Promise<Outcome> {
-  const init = {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ request_id: crypto.randomUUID(), ticker }),
-  };
+async function twice(request: (id: string) => Promise<Outcome>): Promise<Outcome> {
+  const id = crypto.randomUUID();
   try {
-    return await attempt(init);
+    return await request(id);
   } catch {
     try {
-      return await attempt(init);
+      return await request(id);
     } catch {
       return { kind: "network" };
     }
   }
+}
+
+function send(ticker: string): Promise<Outcome> {
+  return twice((id) =>
+    attempt(API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request_id: id, ticker }),
+    }),
+  );
 }
 
 /** Add a ticker. The announcement and the scroll wait until the list on screen shows the change. */
@@ -188,4 +202,26 @@ export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed
   );
   void refetch();
   return "ok";
+}
+
+/** Remove a ticker. The announcement waits until the list on screen no longer shows the row. */
+export async function removeTicker(ticker: string): Promise<void> {
+  patch({ message: null, announcement: "" });
+  const outcome = await twice((id) =>
+    attempt(`${API}/${encodeURIComponent(ticker)}?request_id=${id}`, { method: "DELETE" }),
+  );
+  const message = outcomeMessage("remove", ticker, outcome);
+  if (message) patch({ message });
+
+  if (outcome.kind === "network" || outcome.code === 404) {
+    waiting.push({ ticker, version: 0, announce: null, reveal: null });
+    void refetch();
+    return;
+  }
+  if (outcome.code !== 200 || outcome.status !== "removed") return;
+
+  const version = outcome.version ?? 0;
+  highestSeen = Math.max(highestSeen, version);
+  waiting.push({ ticker, version, announce: `${ticker} removed from the watchlist.`, reveal: null });
+  void refetch();
 }
