@@ -241,3 +241,193 @@ test.describe("chart header", () => {
     expect(await id(page, "chart-ticker").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 });
+
+/** A streamed entry stamped with the browser's real time, for specs that run without the fake clock. */
+function live(
+  ticker: string,
+  price: number | null,
+  timestamp: number,
+  overrides: Partial<Quote> = {},
+): QuoteFrame[string] {
+  const now = new Date().toISOString();
+  return entry(ticker, price, { timestamp, quoted_at: now, fetched_at: now, ...overrides });
+}
+
+async function open(page: Page, tickers: string[]) {
+  const server = await installFakeServer(page, tickers);
+  await page.goto("/");
+  await expect(rows(page)).toHaveCount(tickers.length);
+  return server;
+}
+
+const pointCount = (page: Page) => id(page, "chart-canvas").getAttribute("data-point-count");
+
+/** Pixels of the blue family (line, area fill, price label) painted on the main chart's canvases. */
+const bluePixels = (page: Page) =>
+  id(page, "chart-canvas").evaluate((el) => {
+    let blue = 0;
+    for (const canvas of el.querySelectorAll("canvas")) {
+      const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 60 && data[i + 2] - data[i] > 100) blue += 1;
+    }
+    return blue;
+  });
+
+test.describe("chart canvas", () => {
+  test("empty, waiting, collecting and ready follow the selected ticker's data", async ({ page }) => {
+    await open(page, ["AAPL"]);
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "waiting");
+    await expect(id(page, "chart-state")).toHaveText("Waiting for the first quote");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "0");
+
+    await send(page, live("AAPL", 190, 100));
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "collecting");
+    await expect(id(page, "chart-state")).toHaveText("Collecting prices since page load");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "1");
+
+    await send(page, live("AAPL", 191, 101));
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "ready");
+    await expect(id(page, "chart-state")).toHaveText("");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "2");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("role", "img");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("aria-label", "Price chart for AAPL since page load");
+    await expect.poll(() => bluePixels(page)).toBeGreaterThan(300);
+
+    await row(page, "AAPL").hover();
+    await id(page, "row-remove-AAPL").click();
+    await expect(rows(page)).toHaveCount(0);
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "empty");
+    await expect(id(page, "chart-state")).toHaveText("Add a ticker to see its chart");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "0");
+    await expect(id(page, "chart-canvas")).not.toHaveAttribute("role", /.*/);
+  });
+
+  test("the count grows with every new second", async ({ page }) => {
+    await open(page, ["AAPL"]);
+    for (let n = 1; n <= 5; n++) {
+      await send(page, live("AAPL", 190 + n, 100 + n));
+      await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", String(n));
+    }
+  });
+
+  test("switching to another ticker and back loses no point", async ({ page }) => {
+    await open(page, ["AAPL", "MSFT"]);
+    await send(page, live("AAPL", 190, 100), live("MSFT", 400, 100));
+    await send(page, live("AAPL", 191, 101), live("MSFT", 401, 101));
+    await send(page, live("AAPL", 192, 102), live("MSFT", 401, 101));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "3");
+
+    await id(page, "row-select-MSFT").click();
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "2");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("aria-label", "Price chart for MSFT since page load");
+    await send(page, live("AAPL", 193, 103), live("MSFT", 402, 102));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "3");
+
+    await id(page, "row-select-AAPL").click();
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "4");
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "ready");
+    await expect.poll(() => bluePixels(page)).toBeGreaterThan(300);
+  });
+
+  test("same-second, older and newer frames raise no page error", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await open(page, ["AAPL"]);
+    await send(page, live("AAPL", 190, 100));
+    await send(page, live("AAPL", 191, 100.4));
+    await send(page, live("AAPL", 150, 50));
+    await send(page, live("AAPL", null, 101));
+    await send(page, live("AAPL", 192, 102));
+    await send(page, live("AAPL", 193, 103));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "3");
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "ready");
+    expect(errors).toEqual([]);
+  });
+
+  test("a stale quote mutes the line and the fill without a page error", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await open(page, ["AAPL"]);
+    await send(page, live("AAPL", 190, 100));
+    await send(page, live("AAPL", 191, 101));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-status", "fresh");
+    await expect.poll(() => bluePixels(page)).toBeGreaterThan(300);
+
+    await send(page, live("AAPL", 191, 101, { status: "stale" }));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-status", "stale");
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-point-count", "2");
+    await expect.poll(() => bluePixels(page)).toBeLessThan(30);
+
+    await send(page, live("AAPL", 192, 102));
+    await expect(id(page, "chart-canvas")).toHaveAttribute("data-status", "fresh");
+    await expect.poll(() => bluePixels(page)).toBeGreaterThan(300);
+    expect(errors).toEqual([]);
+  });
+
+  test("the TradingView attribution is inside the canvas, visible and not covered", async ({ page }) => {
+    await open(page, ["AAPL"]);
+    await send(page, live("AAPL", 190, 100));
+    await send(page, live("AAPL", 191, 101));
+    const link = id(page, "chart-canvas").locator('a[href*="tradingview.com"]');
+    await expect(link).toBeVisible();
+    const canvas = (await id(page, "chart-canvas").boundingBox())!;
+    const at = (await link.boundingBox())!;
+    expect(at.x).toBeLessThan(canvas.x + canvas.width / 2);
+    expect(at.y).toBeGreaterThan(canvas.y + canvas.height / 2);
+    const covered = await link.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return top === null || !el.contains(top);
+    });
+    expect(covered).toBe(false);
+  });
+
+  test("the canvas follows its container from 1440 x 900 to 1024 x 768 and stays at least 210px high", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, ["AAPL"]);
+    const fits = () =>
+      id(page, "chart-canvas").evaluate((el) => {
+        const outer = el.getBoundingClientRect();
+        const inner = el.firstElementChild!.getBoundingClientRect();
+        return {
+          width: outer.width,
+          height: outer.height,
+          dw: Math.abs(inner.width - outer.width),
+          dh: Math.abs(inner.height - outer.height),
+        };
+      });
+    await expect.poll(async () => (await fits()).height).toBeGreaterThanOrEqual(262);
+    const wide = await fits();
+    expect(wide.dw).toBeLessThanOrEqual(1);
+    expect(wide.dh).toBeLessThanOrEqual(1);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect.poll(async () => (await fits()).width).toBeLessThan(wide.width);
+    await expect
+      .poll(async () => {
+        const f = await fits();
+        return f.dw <= 1 && f.dh <= 1;
+      })
+      .toBe(true);
+    expect((await fits()).height).toBeGreaterThanOrEqual(210);
+  });
+});
+
+test.describe("real backend", () => {
+  test("the selected ticker reaches ready within 10 s and its count grows", async ({ page }) => {
+    test.setTimeout(60_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/");
+    await expect(rows(page)).toHaveCount(10);
+    await expect(id(page, "chart-state")).toHaveAttribute("data-state", "ready", { timeout: 10_000 });
+    await expect(id(page, "chart-ticker")).toHaveText("AAPL");
+
+    const before = Number(await pointCount(page));
+    await expect.poll(async () => Number(await pointCount(page)), { timeout: 15_000 }).toBeGreaterThanOrEqual(before + 4);
+    await expect(id(page, "chart-status")).toHaveText("Fresh");
+    expect(errors).toEqual([]);
+  });
+});
