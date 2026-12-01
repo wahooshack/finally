@@ -98,6 +98,33 @@ export function removeTabIndex(ticker: string, selected: string | null, focused:
   return ticker === selected || ticker === focused ? 0 : -1;
 }
 
+/** True when a seen version is newer than the applied list; false while nothing is applied (that load is running). */
+export function shouldRefetch(applied: number | null, seen: number): boolean {
+  return applied !== null && seen > applied;
+}
+
+/**
+ * What a change made in another tab shows here: the difference between the displayed and the new list,
+ * minus tickers this tab is itself changing. Null when nothing else differs. Order alone is not a change.
+ */
+export function otherTabChange(
+  before: string[],
+  after: string[],
+  own: ReadonlySet<string>,
+  selected: string | null,
+): { announce: string; message: Message | null } | null {
+  const added = after.filter((ticker) => !before.includes(ticker) && !own.has(ticker));
+  const removed = before.filter((ticker) => !after.includes(ticker) && !own.has(ticker));
+  if (added.length === 0 && removed.length === 0) return null;
+  if (selected !== null && removed.includes(selected)) {
+    return {
+      announce: `${selected} was removed from the watchlist in another tab.`,
+      message: { text: `${selected} was removed in another tab.`, tone: "info", from: "sync" },
+    };
+  }
+  return { announce: "Watchlist updated in another tab.", message: null };
+}
+
 /** Work that waits until a list with at least `version` is on screen. */
 export interface Pending {
   ticker: string;

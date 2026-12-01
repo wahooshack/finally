@@ -7,6 +7,7 @@ import {
   connectionStore,
   feedStore,
   quotesStore,
+  sessionStore,
   useStore,
   useStores,
 } from "../lib/market-store";
@@ -45,15 +46,21 @@ const FEED: Record<FeedStatus | "unknown", { shape: Shape; color: string; word: 
 };
 
 /** A shape and a word inside a polite live region, so a change is announced once. */
-function State({ testId, shape, color, word, children }: {
+function State({ testId, shape, color, word, sessionId, children }: {
   testId: string;
   shape: Shape;
   color: string;
   word: string;
+  sessionId?: string;
   children?: React.ReactNode;
 }) {
   return (
-    <span role="status" data-testid={testId} className="flex items-center gap-1 whitespace-nowrap">
+    <span
+      role="status"
+      data-testid={testId}
+      data-session-id={sessionId}
+      className="flex items-center gap-1 whitespace-nowrap"
+    >
       <StatusShape shape={shape} className={color} />
       <span className="text-sm font-semibold leading-[1.2]">{word}</span>
       {children && " "}
@@ -80,11 +87,12 @@ function FeedSegment() {
   const mode = useStores([connectionStore, feedStore], () =>
     feed === "unknown" ? null : feedStore.get()?.market_mode ?? null,
   );
+  const sessionId = useStore(sessionStore, (id) => id ?? undefined);
   const { shape, color, word } = FEED[feed];
   return (
     <div className="flex items-center gap-1">
       <span className="text-xs text-muted">Feed</span>
-      <State testId="feed-status" shape={shape} color={color} word={word}>
+      <State testId="feed-status" shape={shape} color={color} word={word} sessionId={sessionId}>
         {mode && <span className="text-xs text-muted">{mode === "simulator" ? "Simulator" : "Massive"}</span>}
       </State>
     </div>

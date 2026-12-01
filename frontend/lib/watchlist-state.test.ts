@@ -7,6 +7,8 @@ import {
   removeTabIndex,
   resolveSelection,
   settle,
+  otherTabChange,
+  shouldRefetch,
   type ListState,
   type Message,
   type Outcome,
@@ -310,5 +312,73 @@ describe("removeTabIndex", () => {
     expect(removeTabIndex("MSFT", "AAPL", null)).toBe(-1);
     expect(removeTabIndex("MSFT", "AAPL", "TSLA")).toBe(-1);
     expect(removeTabIndex("MSFT", null, null)).toBe(-1);
+  });
+});
+
+describe("shouldRefetch", () => {
+  it("a higher seen version refetches", () => {
+    expect(shouldRefetch(3, 4)).toBe(true);
+  });
+
+  it("an equal or lower version does not", () => {
+    expect(shouldRefetch(3, 3)).toBe(false);
+    expect(shouldRefetch(3, 2)).toBe(false);
+  });
+
+  it("nothing is applied yet, so the running load covers it", () => {
+    expect(shouldRefetch(null, 5)).toBe(false);
+  });
+});
+
+describe("otherTabChange", () => {
+  const none = new Set<string>();
+
+  it("no difference gives null", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL", "MSFT"], none, "AAPL")).toBeNull();
+  });
+
+  it("a different order alone is not a change", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["MSFT", "AAPL"], none, "AAPL")).toBeNull();
+  });
+
+  it("differences only in own tickers give null", () => {
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], new Set(["MSFT"]), "AAPL")).toBeNull();
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "AAPL")).toBeNull();
+  });
+
+  it("an added other ticker is announced without a message", () => {
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], none, "AAPL")).toEqual({
+      announce: "Watchlist updated in another tab.",
+      message: null,
+    });
+  });
+
+  it("a removed unselected ticker is announced without a message", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "AAPL")).toEqual({
+      announce: "Watchlist updated in another tab.",
+      message: null,
+    });
+  });
+
+  it("the selected ticker removed elsewhere gives the info message and its own announcement", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "MSFT")).toEqual({
+      announce: "MSFT was removed from the watchlist in another tab.",
+      message: { text: "MSFT was removed in another tab.", tone: "info", from: "sync" },
+    });
+  });
+
+  it("the selected ticker removed by this tab is not another tab's change", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "MSFT")).toBeNull();
+  });
+
+  it("an own change next to another tab's change is still announced for the other one", () => {
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT", "TSLA"], new Set(["MSFT"]), "AAPL")?.announce).toBe(
+      "Watchlist updated in another tab.",
+    );
+  });
+
+  it("the message fits 40 characters with a 10-character ticker", () => {
+    const change = otherTabChange([LONG, "AAPL"], ["AAPL"], none, LONG);
+    expect(change?.message?.text.length).toBeLessThanOrEqual(40);
   });
 });

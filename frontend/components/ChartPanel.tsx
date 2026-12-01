@@ -8,6 +8,7 @@ import { watchlistStore } from "../lib/watchlist-sync";
 import { ChartHeader } from "./ChartHeader";
 import { Panel } from "./Panel";
 import { PriceChart } from "./PriceChart";
+import { RestartStrip } from "./RestartStrip";
 
 /** The chart state of a ticker; React re-renders only when the state value itself changes. */
 function useChartState(ticker: string | null): ChartState {
@@ -48,7 +49,7 @@ export function ChartPanel() {
   const selected = useStore(watchlistStore, (s) => s.selected);
   return (
     <Panel title="Chart" id="chart" className="col-span-2">
-      <div data-testid="restart-region" />
+      <RestartStrip />
       <ChartHeader ticker={selected} />
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <PriceChart ticker={selected} />
