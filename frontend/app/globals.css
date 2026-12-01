@@ -47,6 +47,44 @@ body {
   outline-offset: -2px;
 }
 
+/* Row selection (U-02). The select button has no ring of its own; the row draws an inset one so the
+   list's clipping cannot hide it. Unlayered and after the global rule above. */
+.row-select:focus-visible {
+  outline: none;
+}
+
+li:has(.row-select:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Row remove control. It takes no pointer events while hidden: on a touch device the first tap on
+   the right end of an unselected row must select the row, not hit an invisible button. */
+.row-remove {
+  opacity: 0;
+  pointer-events: none;
+}
+
+li:hover .row-remove,
+li:focus-within .row-remove,
+li[data-selected="true"] .row-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  li:hover .row-remove,
+  li:focus-within .row-remove {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  li[data-selected="true"] .row-remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 /* Watchlist price flash (WATCH-04). The row script sets data-flash and the snap class, forces a
    reflow and removes snap, so tint and triangle snap on and then fade over 500 ms. */
 .price-cell {

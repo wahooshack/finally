@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  focusAfterRemoval,
   messageLine,
   outcomeMessage,
   reduceList,
+  removeTabIndex,
+  resolveSelection,
   settle,
   type ListState,
   type Message,
@@ -235,5 +238,77 @@ describe("settle", () => {
     const zero: Pending = { ticker: "Z", version: 0, announce: null, reveal: null };
     expect(settle([zero], 0).done.length).toBe(1);
     expect(settle([zero], 7).done.length).toBe(1);
+  });
+});
+
+describe("resolveSelection", () => {
+  const list = ["AAPL", "MSFT", "TSLA"];
+
+  it("keeps a selection that is still listed", () => {
+    expect(resolveSelection("MSFT", list)).toBe("MSFT");
+  });
+
+  it("falls back to the first listed ticker when the selection is gone", () => {
+    expect(resolveSelection("NVDA", list)).toBe("AAPL");
+  });
+
+  it("selects the first ticker when nothing is selected", () => {
+    expect(resolveSelection(null, list)).toBe("AAPL");
+  });
+
+  it("gives null for an empty list", () => {
+    expect(resolveSelection("AAPL", [])).toBeNull();
+    expect(resolveSelection(null, [])).toBeNull();
+  });
+
+  it("a re-added ticker is not auto-selected", () => {
+    expect(resolveSelection("AAPL", ["AAPL", "MSFT", "PYPL"])).toBe("AAPL");
+    expect(resolveSelection("MSFT", ["AAPL", "PYPL"])).toBe("AAPL");
+  });
+});
+
+describe("focusAfterRemoval", () => {
+  const before = ["AAPL", "MSFT", "TSLA", "NVDA"];
+
+  it("does not move focus that was not in a removed row", () => {
+    expect(focusAfterRemoval(before, ["AAPL", "TSLA", "NVDA"], "AAPL")).toEqual({ move: false, target: null });
+    expect(focusAfterRemoval(before, ["AAPL", "TSLA", "NVDA"], null)).toEqual({ move: false, target: null });
+  });
+
+  it("moves to the next surviving row", () => {
+    expect(focusAfterRemoval(before, ["AAPL", "TSLA", "NVDA"], "MSFT")).toEqual({ move: true, target: "TSLA" });
+  });
+
+  it("moves to the previous row when the last row was removed", () => {
+    expect(focusAfterRemoval(before, ["AAPL", "MSFT", "TSLA"], "NVDA")).toEqual({ move: true, target: "TSLA" });
+  });
+
+  it("targets the Add input (null) when the list is emptied", () => {
+    expect(focusAfterRemoval(["AAPL"], [], "AAPL")).toEqual({ move: true, target: null });
+  });
+
+  it("several rows removed at once work the same", () => {
+    expect(focusAfterRemoval(before, ["AAPL", "NVDA"], "MSFT")).toEqual({ move: true, target: "NVDA" });
+    expect(focusAfterRemoval(before, ["AAPL"], "TSLA")).toEqual({ move: true, target: "AAPL" });
+  });
+
+  it("the focused row's own removal skips other removed rows after it", () => {
+    expect(focusAfterRemoval(before, ["AAPL"], "MSFT")).toEqual({ move: true, target: "AAPL" });
+  });
+});
+
+describe("removeTabIndex", () => {
+  it("is 0 for the selected row", () => {
+    expect(removeTabIndex("AAPL", "AAPL", null)).toBe(0);
+  });
+
+  it("is 0 for the row that has focus", () => {
+    expect(removeTabIndex("MSFT", "AAPL", "MSFT")).toBe(0);
+  });
+
+  it("is -1 for every other row", () => {
+    expect(removeTabIndex("MSFT", "AAPL", null)).toBe(-1);
+    expect(removeTabIndex("MSFT", "AAPL", "TSLA")).toBe(-1);
+    expect(removeTabIndex("MSFT", null, null)).toBe(-1);
   });
 });

@@ -136,7 +136,7 @@ test("each row names its price, session change, source time and status for scree
   await expect(row(page, "AAPL")).toContainText("Session change");
   await expect(row(page, "AAPL")).toContainText("Source time");
   await expect(row(page, "AAPL")).toContainText("Status");
-  await expect(row(page, "AAPL").locator("svg")).toHaveCount(3);
+  await expect(row(page, "AAPL").locator("svg")).toHaveCount(4);
   await expect(row(page, "AAPL").locator('svg:not([aria-hidden="true"])')).toHaveCount(0);
 });
 
@@ -228,8 +228,9 @@ test("a 10-character ticker carries its full symbol in title and the price is ne
   page,
 }) => {
   await open(page, [fresh("ABCDEFGHIJ", 123456789.12)]);
-  const ticker = row(page, "ABCDEFGHIJ").locator("span[title='ABCDEFGHIJ']");
-  await expect(ticker).toHaveText("ABCDEFGHIJ");
+  const ticker = page.getByTestId("row-select-ABCDEFGHIJ");
+  await expect(ticker).toHaveAttribute("title", "ABCDEFGHIJ");
+  await expect(ticker).toContainText("ABCDEFGHIJ");
   await expect(price(page, "ABCDEFGHIJ")).toHaveText("123,456,789.12");
 
   const fits = await price(page, "ABCDEFGHIJ").evaluate((el) => el.scrollWidth <= el.clientWidth);

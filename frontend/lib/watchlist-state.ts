@@ -70,6 +70,34 @@ export function reduceList<S extends ListState>(state: S, event: ListEvent): S {
   return { ...state, tickers: event.tickers, version: event.version, stale: false, loadFailed: false };
 }
 
+/** Keep the selection while it is listed, else the first listed ticker, else none. */
+export function resolveSelection(selected: string | null, tickers: string[]): string | null {
+  if (selected !== null && tickers.includes(selected)) return selected;
+  return tickers[0] ?? null;
+}
+
+/**
+ * Where focus goes when the row that held it left the list: the next surviving row, else the
+ * previous one, else the Add input (target null). Focus outside a removed row never moves.
+ */
+export function focusAfterRemoval(
+  before: string[],
+  after: string[],
+  focused: string | null,
+): { move: boolean; target: string | null } {
+  if (focused === null || after.includes(focused)) return { move: false, target: null };
+  const at = before.indexOf(focused);
+  const survivors = (rows: string[]) => rows.filter((ticker) => after.includes(ticker));
+  const next = survivors(before.slice(at + 1))[0];
+  const previous = survivors(before.slice(0, Math.max(at, 0))).at(-1);
+  return { move: true, target: next ?? previous ?? after[0] ?? null };
+}
+
+/** The Remove button is in the tab order for the selected row and the row that holds focus. */
+export function removeTabIndex(ticker: string, selected: string | null, focused: string | null): 0 | -1 {
+  return ticker === selected || ticker === focused ? 0 : -1;
+}
+
 /** Work that waits until a list with at least `version` is on screen. */
 export interface Pending {
   ticker: string;
