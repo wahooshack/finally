@@ -15,6 +15,7 @@ INDEX = "<html><body>home page</body></html>"
 GOOD_HOSTS = ["localhost", "localhost:8000", "LOCALHOST:8000", "127.0.0.1", "127.0.0.1:8010"]
 BAD_HOSTS = [
     "testserver", "localhost.evil.com", "127.0.0.1.evil.com", "localhost.", "[::1]:8000", "",
+    "localhost:abc", "localhost:80@evil.com", "localhost:80:80", "localhost:", "localhost:123456",
 ]
 FOREIGN_ORIGINS = ["http://evil.com", "http://localhost:3000", "http://127.0.0.1", "null", "http://["]
 MUTATING = ["POST", "PUT", "PATCH", "DELETE"]

@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import re
+
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.errors import error_response
 
-LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
+LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1)(:\d{1,5})?")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 class LocalOnly:
     """Pure ASGI middleware that holds no state, so SSE bodies pass untouched.
 
-    A Host other than localhost or 127.0.0.1 (any port) is a DNS-rebinding
+    A Host other than localhost or 127.0.0.1 (any numeric port, never an empty one) is a DNS-rebinding
     attempt: 400. A non-safe request whose Origin differs from its own Host is
     a cross-site write: 403. The Origin is compared as text, never parsed.
     """
@@ -34,7 +36,7 @@ class LocalOnly:
     def reject(scope: Scope):
         headers = Headers(scope=scope)
         host = headers.get("host", "").lower()
-        if host.partition(":")[0] not in LOCAL_HOSTS:
+        if LOCAL_HOST.fullmatch(host) is None:
             return error_response(400, "invalid host")
         origin = headers.get("origin")
         if scope["method"] not in SAFE_METHODS and origin is not None:
