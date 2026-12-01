@@ -61,6 +61,24 @@ body {
   color: var(--color-muted);
 }
 
+/* Session change (MKT-02). Colour by sign; a row that is not fresh is muted like its price. Unlayered,
+   and the muted rule is placed last with higher specificity so it wins over the sign colours. */
+.change-cell[data-sign="up"] {
+  color: var(--color-up);
+}
+
+.change-cell[data-sign="down"] {
+  color: var(--color-down);
+}
+
+.change-cell[data-sign="flat"] {
+  color: var(--color-muted);
+}
+
+.change-cell[data-status]:not([data-status="fresh"]) {
+  color: var(--color-muted);
+}
+
 .tick {
   opacity: 0;
   transition: opacity 500ms ease-out;
