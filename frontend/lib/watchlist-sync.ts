@@ -141,6 +141,9 @@ export async function refetch(): Promise<void> {
   await get();
 }
 
+/** The backend restarted: forget the old session's deferred work and load the list again (stub). */
+export function restartWatchlist(): void {}
+
 /** Drop the mutation message, for the next keystroke. */
 export function clearMessage() {
   if (watchlistStore.get().message) patch({ message: null });

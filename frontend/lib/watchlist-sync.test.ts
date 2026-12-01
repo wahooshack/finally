@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addTicker, refetch, removeTicker, select, startWatchlist, watchlistStore } from "./watchlist-sync";
+import {
+  addTicker,
+  refetch,
+  removeTicker,
+  restartWatchlist,
+  select,
+  startWatchlist,
+  watchlistStore,
+} from "./watchlist-sync";
 
 interface Reply {
   status?: number;
@@ -432,5 +440,129 @@ describe("selection", () => {
     await addTicker("AAPL");
     await flush();
     expect(state().selected).toBe("MSFT");
+  });
+});
+
+describe("restart", () => {
+  const never = () => gate().promise;
+
+  it("clears the message and the pending list, keeps tickers, selection and stale, and issues one GET", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    select("MSFT");
+    replies.GET = [{ status: 500, json: {} }];
+    await refetch();
+    await flush();
+    await addTicker("A1");
+    expect(state().message?.text).toBe("Tickers are 1 to 10 letters or dots.");
+    const generation = state().generation;
+    const before = count("GET");
+
+    restartWatchlist();
+
+    expect(state().message).toBeNull();
+    expect(state().version).toBeNull();
+    expect(state().generation).toBe(generation + 1);
+    expect(state().tickers?.join()).toBe("AAPL,MSFT");
+    expect(state().selected).toBe("MSFT");
+    expect(state().stale).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(count("GET")).toBe(before + 1);
+
+    await flush();
+    expect(state().version).toBe(1);
+    expect(state().stale).toBe(false);
+    expect(state().selected).toBe("MSFT");
+  });
+
+  it("drops deferred work of the old generation: nothing is announced for a pending add", async () => {
+    await started();
+    const held = gate();
+    replies.POST = [{ json: { status: "added", state_version: 2 } }];
+    replies.GET = [{ gate: held.promise, json: listJson(2, ["AAPL", "MSFT"]) }];
+    await addTicker("MSFT");
+    await flush();
+
+    server.version = 1;
+    restartWatchlist();
+    await flush();
+    held.open();
+    await flush();
+
+    expect(state().announcement).toBe("");
+    expect(state().reveal).toBeNull();
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().version).toBe(1);
+  });
+
+  it("an answer issued before the restart is discarded whatever its version, and the first new answer is applied", async () => {
+    await started();
+    const held = gate();
+    replies.GET = [{ gate: held.promise, json: listJson(99, ["OLD"]) }];
+    void refetch();
+    await flush();
+
+    server.version = 1;
+    restartWatchlist();
+    await flush();
+    expect(state().version).toBe(1);
+    held.open();
+    await flush();
+
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().version).toBe(1);
+  });
+
+  it("a failure issued before the restart is discarded and sets no stale", async () => {
+    await started();
+    const held = gate();
+    replies.GET = [{ gate: held.promise, status: 500, json: {} }];
+    void refetch();
+    await flush();
+
+    restartWatchlist();
+    await flush();
+    held.open();
+    await flush();
+
+    expect(state().stale).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a failing GET after the restart keeps the rows, sets stale and retries every 3 s", async () => {
+    await started();
+    replies.GET = [{ status: 500, json: {} }, { status: 500, json: {} }];
+    restartWatchlist();
+    await flush();
+    expect(state().stale).toBe(true);
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().version).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(state().stale).toBe(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(state().stale).toBe(false);
+    expect(state().version).toBe(1);
+  });
+
+  it("a lower state_version after the restart is applied once and does not start a GET loop", async () => {
+    await started();
+    server.version = 6;
+    server.tickers = ["AAPL", "MSFT"];
+    replies.POST = [{ json: { status: "added", state_version: 6 } }];
+    await addTicker("MSFT");
+    await flush();
+    expect(state().version).toBe(6);
+
+    server.version = 1;
+    server.tickers = ["AAPL"];
+    replies.GET = [{}, { gate: never() }];
+    const before = count("GET");
+    restartWatchlist();
+    await flush();
+
+    expect(count("GET")).toBe(before + 1);
+    expect(state().version).toBe(1);
+    expect(state().tickers?.join()).toBe("AAPL");
   });
 });
