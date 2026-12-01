@@ -25,8 +25,8 @@ async function openPage(page: Page, width: number, height: number) {
 
 async function expectSharedParts(page: Page, feedRequests: string[]) {
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(TITLES);
-  await expect(page.getByTestId("not-available-yet")).toHaveCount(7);
-  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(7).fill("Not available yet"));
+  await expect(page.getByTestId("not-available-yet")).toHaveCount(6);
+  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(6).fill("Not available yet"));
   for (const [id, label] of [
     ["header-total", "Total"],
     ["header-cash", "Cash"],
@@ -35,6 +35,18 @@ async function expectSharedParts(page: Page, feedRequests: string[]) {
     await expect(page.getByTestId(id).locator("..")).toContainText(label);
   }
   expect(feedRequests).toEqual([]);
+}
+
+/** The Chart panel spans the center column at the top and holds its 32px header. */
+async function expectChartPlace(page: Page) {
+  const chart = await box(page, "Chart");
+  const heatmap = await box(page, "Heatmap");
+  const pnl = await box(page, "P&L");
+  expect(chart.x).toBe(heatmap.x);
+  expect(chart.width).toBe(pnl.x + pnl.width - heatmap.x);
+  expect(chart.y + chart.height).toBeLessThan(heatmap.y);
+  expect((await page.getByTestId("chart-header").boundingBox())!.height).toBe(32);
+  return chart;
 }
 
 async function noPageScroll(page: Page) {
@@ -61,6 +73,7 @@ test("1440 x 900: full grid fits without scroll", async ({ page }) => {
   await expect(panel(page, "AI Chat").getByTestId("not-available-yet")).toBeVisible();
   expect((await page.locator("header").boundingBox())!.height).toBe(40);
 
+  expect((await expectChartPlace(page)).height).toBeGreaterThan(320);
   expect((await box(page, "Heatmap")).y).toBe((await box(page, "P&L")).y);
   expect((await box(page, "Positions")).y).toBe((await box(page, "Trades")).y);
 });
@@ -72,6 +85,7 @@ test("1024 x 768: chat rail, scrolling center, header and watchlist stay in view
   await expectSharedParts(page, feed);
 
   expect(await noPageScroll(page)).toEqual({ vertical: false, horizontal: false });
+  expect((await expectChartPlace(page)).height).toBe(320);
   expect((await box(page, "AI Chat")).width).toBe(40);
   await expect(panel(page, "AI Chat").locator("button, a, input, textarea, [tabindex]")).toHaveCount(0);
   await expect(panel(page, "AI Chat").getByTestId("not-available-yet")).toBeHidden();
@@ -113,4 +127,5 @@ test("1000 x 768: below the minimum width the page scrolls horizontally", async 
   const feed = await openPage(page, 1000, 768);
   await expectSharedParts(page, feed);
   expect((await noPageScroll(page)).horizontal).toBe(true);
+  expect((await expectChartPlace(page)).height).toBe(320);
 });

@@ -46,6 +46,26 @@ export function usePriceCell(ticker: string) {
   return ref;
 }
 
+/** Write the price text straight to the DOM without a flash; `data-waiting` marks the no-price text. */
+export function usePriceText(ticker: string) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+
+    const update = () => {
+      const price = quotesStore.get()[ticker]?.price ?? null;
+      const text = price === null ? "Waiting" : formatPrice(price);
+      const waiting = String(price === null);
+      if (el.textContent !== text) el.textContent = text;
+      if (el.dataset.waiting !== waiting) el.dataset.waiting = waiting;
+    };
+
+    update();
+    return quotesStore.subscribe(update);
+  }, [ticker]);
+  return ref;
+}
+
 /** Write the backend session change (text, title, sign) straight to the DOM, never to React state. */
 export function useChangeCell(ticker: string) {
   const ref = useRef<HTMLSpanElement>(null);

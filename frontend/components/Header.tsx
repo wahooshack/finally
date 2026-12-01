@@ -1,7 +1,7 @@
 "use client";
 
 import { oldestSourceAge } from "../lib/age";
-import { shownFeed, type ConnectionState } from "../lib/connection";
+import { shownFeed } from "../lib/connection";
 import {
   clockStore,
   connectionStore,
@@ -12,6 +12,7 @@ import {
 } from "../lib/market-store";
 import type { FeedStatus } from "../lib/types";
 import { watchlistStore } from "../lib/watchlist-sync";
+import { CONNECTION } from "./status-words";
 import { StatusShape, type Shape } from "./StatusShape";
 
 interface SlotProps {
@@ -35,13 +36,6 @@ function Slot({ label, testId, hint }: SlotProps) {
 function Divider() {
   return <div aria-hidden="true" className="h-4 w-px shrink-0 bg-line" />;
 }
-
-const CONNECTION: Record<ConnectionState, { shape: Shape; color: string; word: string }> = {
-  connecting: { shape: "half", color: "text-accent", word: "Connecting" },
-  connected: { shape: "circle", color: "text-up", word: "Connected" },
-  reconnecting: { shape: "half", color: "text-accent", word: "Reconnecting" },
-  disconnected: { shape: "cross", color: "text-down", word: "Disconnected" },
-};
 
 const FEED: Record<FeedStatus | "unknown", { shape: Shape; color: string; word: string }> = {
   healthy: { shape: "circle", color: "text-up", word: "Healthy" },

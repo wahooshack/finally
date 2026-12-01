@@ -3,21 +3,12 @@
 import { formatSourceTime } from "../lib/format";
 import { statusOf } from "../lib/live-quote";
 import { clockStore, quotesStore, useStores } from "../lib/market-store";
-import type { QuoteStatus } from "../lib/types";
 import { select } from "../lib/watchlist-sync";
 import { useChangeCell, usePriceCell } from "./quote-cells";
+import { QuoteState } from "./QuoteState";
 import { RemoveButton } from "./RemoveButton";
 import { Sparkline } from "./Sparkline";
 import { StatusShape } from "./StatusShape";
-
-const WORD: Record<QuoteStatus, string> = {
-  fresh: "Fresh",
-  stale: "Stale",
-  unavailable: "Unavailable",
-};
-const SHAPE = { fresh: "circle", stale: "half", unavailable: "ring" } as const;
-const SHAPE_COLOR = { fresh: "text-up", stale: "text-accent", unavailable: "text-muted" };
-const WORD_COLOR = { fresh: "text-muted", stale: "text-accent", unavailable: "text-muted" };
 
 function timeOf(ticker: string): string {
   return formatSourceTime(quotesStore.get()[ticker]?.quoted_at ?? null, new Date(clockStore.get()));
@@ -100,13 +91,7 @@ export function WatchlistRow({
           </span>
         </div>
         <div className="flex h-5 items-center justify-between gap-2 text-xs">
-          <span className="flex items-center gap-1">
-            <StatusShape shape={SHAPE[status]} className={SHAPE_COLOR[status]} />
-            <span className="sr-only">Status</span>
-            <span data-testid={`row-status-${ticker}`} className={WORD_COLOR[status]}>
-              {WORD[status]}
-            </span>
-          </span>
+          <QuoteState status={status} testId={`row-status-${ticker}`} />
           <span className="flex items-center">
             <span className="sr-only">Source time</span>
             <span data-testid={`quote-time-${ticker}`} title={title} className="text-muted">
