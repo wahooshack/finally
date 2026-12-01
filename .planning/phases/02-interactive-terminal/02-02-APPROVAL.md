@@ -113,7 +113,7 @@ fancy-canvas        verdict: SUS  reasons: no-repository
   repoUrl null, deprecated false, postinstall null
 ```
 
-Reading of the verdicts: lightweight-charts 5.3.0 is under 30 days old (first published 2019-05-28; previous release 5.2.1 from 2026-08-12 is the older fallback). fancy-canvas has no repository in its registry metadata; it is the only dependency of lightweight-charts and has the same TradingView maintainers (`tradingview-admin`, `smakarov@tradingview.com`). Neither package has an install script and both resolve from registry.npmjs.org.
+Reading of the verdicts: lightweight-charts 5.3.0 is under 30 days old (first published 2019-05-28; previous release 5.2.1 from 2026-08-12 is the older fallback). fancy-canvas has no repository in its registry metadata; it is the only dependency of lightweight-charts and its registry maintainers overlap with TradingView's (`tradingview-admin` is listed on both packages; `smakarov@tradingview.com` on fancy-canvas only). Neither package has an install script and both resolve from registry.npmjs.org.
 
 ## What the answer changes
 
