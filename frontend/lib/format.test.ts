@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { formatPrice, formatSourceTime } from "./format";
+import { formatChange, formatPrice, formatSourceTime } from "./format";
+
+describe("formatChange", () => {
+  it.each([
+    [null, "--"],
+    [1.234, "+1.23%"],
+    [-0.449, "-0.45%"],
+    [0, "0.00%"],
+    [0.004, "0.00%"],
+    [-0.004, "0.00%"],
+    [99.994, "+99.99%"],
+    [99.996, "+100.0%"],
+    [123.46, "+123.5%"],
+    [-100, "-100.0%"],
+    [999.94, "+999.9%"],
+    [999.96, "+1000%"],
+    [1234.4, "+1234%"],
+    [99999, "+99999%"],
+    [-99.996, "-100.0%"],
+  ])("formats %s as %s", (value, text) => {
+    expect(formatChange(value)).toBe(text);
+  });
+
+  it("never exceeds 7 characters and uses an ASCII minus", () => {
+    for (const value of [-99999, -1234.4, -999.96, -99.996, -0.01, 99999]) {
+      const text = formatChange(value);
+      expect(text.length).toBeLessThanOrEqual(7);
+      if (value < 0) expect(text.charCodeAt(0)).toBe(0x2d);
+    }
+  });
+});
 
 describe("formatPrice", () => {
   it("pads to two decimals", () => {

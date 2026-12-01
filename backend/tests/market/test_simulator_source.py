@@ -7,6 +7,8 @@ import pytest
 
 from app.market.cache import PriceCache
 from app.market.interface import MarketDataSource
+from app.market.quotes import quote_fields
+from app.market.seed_prices import SEED_PRICES
 from app.market.simulator import SimulatorDataSource
 from tests.manual_clock import ManualClock
 
@@ -220,3 +222,45 @@ class TestSimulatorFeedStatus:
         assert cache.get("AAPL") is not None
         assert cache.get("TSLA") is not None
         await source.stop()
+
+
+@pytest.mark.asyncio
+class TestReAddKeepsSessionChange:
+    """The cache keeps the baseline, so the re-added price must continue from the last one."""
+
+    async def readded_source(self):
+        clock = ManualClock()
+        cache = PriceCache(clock)
+        source = SimulatorDataSource(price_cache=cache, update_interval=60.0)
+        await source.start(["AAPL", "ZZZ"])
+        for _ in range(20):
+            clock.advance(1)
+            for ticker, price in source._sim.step().items():
+                cache.update(ticker, price)
+        return clock, cache, source
+
+    async def test_baseline_and_last_price_survive_remove_and_re_add(self):
+        clock, cache, source = await self.readded_source()
+        for ticker in ("AAPL", "ZZZ"):
+            baseline, last = cache.baseline(ticker), cache.get_price(ticker)
+            for _ in range(3):
+                await source.remove_ticker(ticker)
+                clock.advance(1)
+                await source.add_ticker(ticker)
+                assert cache.baseline(ticker) == baseline
+                assert cache.get_price(ticker) == last
+                snap = cache.snapshot()
+                change = (last / baseline - 1) * 100
+                assert quote_fields(snap, ticker)["session_change_percent"] == pytest.approx(change)
+        await source.stop()
+
+    async def test_a_new_cache_and_source_is_a_new_session(self):
+        _, first, source = await self.readded_source()
+        await source.stop()
+        second = PriceCache()
+        restarted = SimulatorDataSource(price_cache=second, update_interval=60.0)
+        await restarted.start(["AAPL", "ZZZ"])
+        assert second.session_id != first.session_id
+        assert second.baseline("AAPL") == second.get_price("AAPL")
+        assert second.baseline("AAPL") == SEED_PRICES["AAPL"]
+        await restarted.stop()

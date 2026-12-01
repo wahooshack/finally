@@ -128,9 +128,12 @@ test("waiting, fresh, stale and over-age rows coexist, each in its own state", a
   await expect(status(page, "AMZN")).toHaveText("Stale");
 });
 
-test("each row names its price, source time and status for screen readers", async ({ page }) => {
+test("each row names its price, session change, source time and status for screen readers", async ({
+  page,
+}) => {
   await open(page, [fresh("AAPL", 190.5)]);
   await expect(row(page, "AAPL")).toContainText("Price");
+  await expect(row(page, "AAPL")).toContainText("Session change");
   await expect(row(page, "AAPL")).toContainText("Source time");
   await expect(row(page, "AAPL")).toContainText("Status");
   await expect(row(page, "AAPL").locator("svg")).toHaveCount(3);
