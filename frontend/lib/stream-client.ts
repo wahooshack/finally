@@ -12,7 +12,7 @@ import {
 import { decideRestart } from "./restart";
 import { clearSeries, pushFrame } from "./series";
 import type { FeedEvent, QuoteFrame } from "./types";
-import { isDisplayed, restartWatchlist } from "./watchlist-sync";
+import { isDisplayed, onStateVersion, restartWatchlist } from "./watchlist-sync";
 
 const STREAM_URL = "/api/stream/prices";
 /** EventSource.CLOSED; the browser gave up on the stream and will not retry by itself. */
@@ -63,6 +63,7 @@ export function connectStream(): () => void {
       }
       sessionStore.set(feed.session_id);
       feedStore.set(feed);
+      onStateVersion(feed.state_version);
     });
   }
 

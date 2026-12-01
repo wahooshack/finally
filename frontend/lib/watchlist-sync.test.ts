@@ -479,6 +479,18 @@ describe("changes from another tab", () => {
     expect(state().tickers?.join()).toBe("AAPL,MSFT");
   });
 
+  it("a seen version the server never reaches costs one more GET, not a loop", async () => {
+    await started();
+    const stuck = gate();
+    server.version = 1;
+    replies.GET = [{}, { gate: stuck.promise }];
+    const before = count("GET");
+    onStateVersion(5);
+    await flush();
+    expect(count("GET")).toBe(before + 1);
+    expect(state().version).toBe(1);
+  });
+
   it("a higher version refetches once and is not a loop", async () => {
     await started();
     server.version = 5;

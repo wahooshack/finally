@@ -3,10 +3,12 @@ import { keepBuffer, pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
 import {
+  otherTabChange,
   outcomeMessage,
   reduceList,
   resolveSelection,
   settle,
+  shouldRefetch,
   type ListState,
   type Message,
   type Outcome,
@@ -45,8 +47,19 @@ export const watchlistStore = createStore<WatchlistState>(INITIAL);
 let active: object | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let waiting: Pending[] = [];
-/** Highest state_version any mutation answer has reported. */
+/** Highest state_version a mutation answer or a feed_status has reported. */
 let highestSeen = 0;
+/** Tickers with a mutation request in flight, with how many; they count as this tab's own change. */
+const inFlight = new Map<string, number>();
+
+function hold(ticker: string): () => void {
+  inFlight.set(ticker, (inFlight.get(ticker) ?? 0) + 1);
+  return () => {
+    const left = (inFlight.get(ticker) ?? 1) - 1;
+    if (left > 0) inFlight.set(ticker, left);
+    else inFlight.delete(ticker);
+  };
+}
 
 /** True while the ticker is watched or held: the one rule for frame filtering and buffer pruning. */
 export function isDisplayed(ticker: string): boolean {
@@ -111,11 +124,20 @@ async function get(): Promise<void> {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   quotesStore.set(seedQuotes(quotesStore.get(), body.items));
+  const tickers = body.items.map((item) => item.ticker);
+  const own = new Set([...waiting.map((entry) => entry.ticker), ...inFlight.keys()]);
+  const change = before.tickers && before.version !== null ? otherTabChange(before.tickers, tickers, own, before.selected) : null;
   const settled = settleWaiting(next, body.state_version);
-  const selected = resolveSelection(settled.selected, body.items.map((item) => item.ticker));
+  if (change) {
+    if (settled.announcement === next.announcement) settled.announcement = change.announce;
+    if (change.message) settled.message = change.message;
+  }
+  const selected = resolveSelection(settled.selected, tickers);
   watchlistStore.set({ ...settled, selected });
   pruneSeries(isDisplayed);
-  if (body.state_version < highestSeen) void refetch();
+  // Ask again only while the list moves forward: a server that never reaches highestSeen must not be polled in a loop.
+  const advanced = before.version === null || body.state_version > before.version;
+  if (advanced && body.state_version < highestSeen) void refetch();
 }
 
 /** First load; returns the cleanup that stops the retry timer and drops answers still in flight. */
@@ -126,6 +148,7 @@ export function startWatchlist(): () => void {
   retryTimer = undefined;
   waiting = [];
   highestSeen = 0;
+  inFlight.clear();
   watchlistStore.set(INITIAL);
   void get();
   return () => {
@@ -162,8 +185,11 @@ export function restartWatchlist(): void {
   void get();
 }
 
-/** A feed_status carried this state_version: remember it and refetch when it is newer than the list (stub). */
-export function onStateVersion(seen: number): void {}
+/** A feed_status carried this state_version: remember it and refetch when it is newer than the list. */
+export function onStateVersion(seen: number): void {
+  highestSeen = Math.max(highestSeen, seen);
+  if (shouldRefetch(watchlistStore.get().version, seen)) void refetch();
+}
 
 /** Drop the mutation message, for the next keystroke. */
 export function clearMessage() {
@@ -227,7 +253,15 @@ export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed
   }
 
   const sentIn = watchlistStore.get().generation;
+  const release = hold(ticker);
   const outcome = await send(ticker);
+  const result = afterAdd(ticker, sentIn, outcome);
+  release();
+  return result;
+}
+
+/** The synchronous part after an add answer, so the ticker stays own until its pending entry exists. */
+function afterAdd(ticker: string, sentIn: number, outcome: Outcome): "ok" | "failed" {
   const message = outcomeMessage("add", ticker, outcome);
   if (message) patch({ message });
 
@@ -253,9 +287,16 @@ export async function addTicker(raw: string): Promise<"ok" | "invalid" | "failed
 export async function removeTicker(ticker: string): Promise<void> {
   patch({ message: null, announcement: "" });
   const sentIn = watchlistStore.get().generation;
+  const release = hold(ticker);
   const outcome = await twice((id) =>
     attempt(`${API}/${encodeURIComponent(ticker)}?request_id=${id}`, { method: "DELETE" }),
   );
+  afterRemove(ticker, sentIn, outcome);
+  release();
+}
+
+/** The synchronous part after a remove answer, so the ticker stays own until its pending entry exists. */
+function afterRemove(ticker: string, sentIn: number, outcome: Outcome): void {
   const message = outcomeMessage("remove", ticker, outcome);
   if (message) patch({ message });
 
