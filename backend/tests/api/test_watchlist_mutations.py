@@ -7,6 +7,7 @@ import pytest
 
 from app.db import core
 from app.db.core import connect
+from app.market.simulator import SimulatorDataSource
 from tests.api.test_watchlist import SilentSource, make_app
 from tests.client import local_client
 from tests.db.test_core import dump, execute
@@ -236,3 +237,177 @@ class TestSubscription:
             assert response.status_code == 200
             assert tickers(client)[-1] == "PYPL"
         assert state(tmp_path) == (11, 1, 1)
+
+
+def delete(client, ticker="AAPL", request_id=None, **kwargs):
+    return client.delete(
+        f"/api/watchlist/{ticker}", params={"request_id": request_id or new_id()}, **kwargs
+    )
+
+
+class TestRemove:
+    def test_removed_body_version_and_row(self, tmp_path):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = delete(client, "AAPL", rid)
+            listed = tickers(client)
+        assert response.status_code == 200
+        assert response.json() == {
+            "request_id": rid, "ticker": "AAPL", "status": "removed", "state_version": 1,
+        }
+        assert "AAPL" not in listed and len(listed) == 9
+        assert state(tmp_path) == (9, 1, 1)
+
+    def test_lower_case_path_ticker_works(self, tmp_path):
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = delete(client, "msft")
+        assert response.status_code == 200
+        assert response.json()["ticker"] == "MSFT"
+
+    def test_absent_ticker_is_404_and_stored(self, tmp_path):
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = delete(client, "PYPL")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "PYPL is not on the watchlist"}
+        assert state(tmp_path) == (10, 1, 0)
+
+    def test_stored_404_replays_after_the_ticker_was_added_again(self, tmp_path):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            first = delete(client, "PYPL", rid)
+            post(client, "PYPL")
+            again = delete(client, "PYPL", rid)
+            listed = tickers(client)
+        assert first.status_code == again.status_code == 404
+        assert again.json() == first.json()
+        assert listed[-1] == "PYPL"
+
+    def test_stored_200_replays_after_the_ticker_was_re_added(self, tmp_path):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            first = delete(client, "AAPL", rid)
+            post(client, "AAPL")
+            again = delete(client, "AAPL", rid)
+            listed = tickers(client)
+        assert first.status_code == again.status_code == 200
+        assert again.json() == first.json()
+        assert listed[-1] == "AAPL"
+        assert state(tmp_path) == (10, 2, 2)
+
+    def test_same_id_for_another_ticker_is_409_and_changes_nothing(self, tmp_path):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            delete(client, "AAPL", rid)
+            before = dump(tmp_path / "f.db")
+            response = delete(client, "MSFT", rid)
+            assert dump(tmp_path / "f.db") == before
+        assert response.status_code == 409
+        assert isinstance(response.json()["detail"], str)
+
+    def test_id_used_by_a_post_is_409_and_the_ticker_stays(self, tmp_path):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            post(client, "PYPL", rid)
+            response = delete(client, "PYPL", rid)
+            assert tickers(client)[-1] == "PYPL"
+        assert response.status_code == 409
+
+    @pytest.mark.parametrize(
+        "path, params",
+        [
+            ("/api/watchlist/AAPL", {}),
+            ("/api/watchlist/AAPL", {"request_id": "zzmarker"}),
+            ("/api/watchlist/PY9", {"request_id": "fresh"}),
+            ("/api/watchlist/ABCDEFGHIJK", {"request_id": "fresh"}),
+        ],
+        ids=["no-request-id", "bad-uuid", "digits", "eleven-letters"],
+    )
+    def test_422_with_string_detail_and_no_operation_row(self, tmp_path, path, params):
+        if params.get("request_id") == "fresh":
+            params = {"request_id": new_id()}
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = client.delete(path, params=params)
+        assert response.status_code == 422
+        assert isinstance(response.json()["detail"], str)
+        assert "zzmarker" not in response.json()["detail"]
+        assert state(tmp_path) == (10, 0, 0)
+
+    def test_locked_database_gives_503_and_changes_nothing(self, tmp_path, monkeypatch):
+        rid = new_id()
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            monkeypatch.setattr(core, "BUSY_TIMEOUT_S", 0.05)
+            holder = connect(tmp_path / "f.db")
+            holder.execute("BEGIN IMMEDIATE")
+            try:
+                locked = delete(client, "AAPL", rid)
+            finally:
+                holder.execute("ROLLBACK")
+                holder.close()
+            assert state(tmp_path) == (10, 0, 0)
+            retry = delete(client, "AAPL", rid)
+        assert locked.status_code == 503
+        assert locked.json() == {"detail": BUSY_DETAIL}
+        assert retry.status_code == 200
+
+    def test_foreign_origin_is_403_and_changes_nothing(self, tmp_path):
+        with local_client(make_app(tmp_path, SilentSource)) as client:
+            response = delete(client, "AAPL", headers={"Origin": "http://evil.example"})
+        assert response.status_code == 403
+        assert state(tmp_path) == (10, 0, 0)
+
+
+class TestRemoveSubscription:
+    @staticmethod
+    def app_with_source(tmp_path):
+        kept = []
+
+        def factory(cache):
+            kept.append(SilentSource(cache))
+            return kept[0]
+
+        return make_app(tmp_path, factory), kept
+
+    def test_unheld_ticker_is_no_longer_tracked_within_two_seconds(self, tmp_path):
+        app, kept = self.app_with_source(tmp_path)
+        with local_client(app) as client:
+            assert "AAPL" in kept[0].get_tickers()
+            delete(client, "AAPL")
+            assert wait_for(lambda: "AAPL" not in kept[0].get_tickers())
+            assert "MSFT" in kept[0].get_tickers()
+
+    def test_held_ticker_keeps_its_subscription(self, tmp_path):
+        app, kept = self.app_with_source(tmp_path)
+        with local_client(app) as client:
+            execute(
+                tmp_path / "f.db",
+                "INSERT INTO positions (user_id, ticker, quantity, avg_cost, updated_at) "
+                "VALUES ('default', 'AAPL', 1, 100, '2026-01-01T00:00:00.000Z')",
+            )
+            delete(client, "MSFT")
+            delete(client, "AAPL")
+            assert wait_for(lambda: "MSFT" not in kept[0].get_tickers())
+            time.sleep(0.1)
+            assert "AAPL" in kept[0].get_tickers()
+            assert "AAPL" not in tickers(client)
+
+
+def test_remove_and_re_add_keep_the_session_baseline(tmp_path):
+    app = make_app(tmp_path, lambda cache: SimulatorDataSource(cache, update_interval=0.05))
+    with local_client(app) as client:
+        before = {i["ticker"]: i for i in client.get("/api/watchlist").json()["items"]}["AAPL"]
+        delete(client, "AAPL")
+        assert wait_for(lambda: "AAPL" not in tickers(client))
+        post(client, "AAPL")
+
+        def requoted():
+            items = {i["ticker"]: i for i in client.get("/api/watchlist").json()["items"]}
+            return items["AAPL"]["status"] == "fresh"
+
+        assert wait_for(requoted)
+        items = client.get("/api/watchlist").json()["items"]
+    after = items[-1]
+    assert after["ticker"] == "AAPL"
+    assert after["added_at"] > max(i["added_at"] for i in items[:-1])
+    assert after["session_baseline"] == before["session_baseline"]
+    expected = (after["price"] / after["session_baseline"] - 1) * 100
+    assert after["session_change_percent"] == pytest.approx(expected)
