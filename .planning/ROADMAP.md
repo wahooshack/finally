@@ -92,7 +92,7 @@ Plans:
   3. Repeating an add or remove with the same request ID returns the stored response and changes nothing, a conflicting reuse returns 409, a locked database returns 503 with no partial change, and requests with a foreign Host or a mutating foreign Origin are rejected
   4. When a subscription update fails, the watchlist change stays, the header shows the feed as degraded, and the 5-second reconcile loop recovers it for watched and held tickers
   5. After a backend restart the open page clears its quotes and charts, reconnects, and explains that simulator prices reset
-**Plans**: 6/12 plans executed
+**Plans**: 7/12 plans executed
 
 Plans:
 **Wave 1**
@@ -108,7 +108,7 @@ Plans:
 - [x] 02-06-PLAN.md — Degraded feed and recovery, held tickers, scripted E2E fixture
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-07-PLAN.md — Session change % in rows, simulator re-add fix (WR-04)
+- [x] 02-07-PLAN.md — Session change % in rows, simulator re-add fix (WR-04)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-08-PLAN.md — Remove, selection, keyboard and touch (U-02)
@@ -246,7 +246,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
-| 2. Interactive Terminal | 6/12 | In Progress | - |
+| 2. Interactive Terminal | 7/12 | In Progress | - |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
