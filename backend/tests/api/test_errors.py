@@ -9,6 +9,7 @@ import app.main
 from app.api.errors import install_error_handlers
 from app.main import create_app
 from app.market.simulator import SimulatorDataSource
+from tests.client import local_client
 from tests.manual_clock import ManualClock
 
 INDEX = "<html><body>home page</body></html>"
@@ -53,12 +54,12 @@ class TestUnknownApiPaths:
         ],
     )
     def test_answers_json_404(self, tmp_path, static_dir, method, path):
-        with TestClient(make_app(tmp_path)) as client:
+        with local_client(make_app(tmp_path)) as client:
             response = client.request(method, path)
         assert_json_detail(response, 404)
 
     def test_real_routes_and_static_pages_are_unchanged(self, tmp_path, static_dir):
-        with TestClient(make_app(tmp_path)) as client:
+        with local_client(make_app(tmp_path)) as client:
             home = client.get("/")
             missing_page = client.get("/nope")
             health = client.get("/api/health")
@@ -75,7 +76,7 @@ class TestUnknownApiPaths:
 
     def test_json_404_without_a_static_folder(self, tmp_path, monkeypatch):
         monkeypatch.setattr(app.main, "STATIC_DIR", tmp_path / "missing")
-        with TestClient(make_app(tmp_path)) as client:
+        with local_client(make_app(tmp_path)) as client:
             response = client.get("/api/nope")
         assert_json_detail(response, 404)
 

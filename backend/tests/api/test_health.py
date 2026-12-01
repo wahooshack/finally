@@ -3,11 +3,10 @@
 import time
 import uuid
 
-from fastapi.testclient import TestClient
-
 from app.db.core import connect
 from app.main import create_app
 from app.market.simulator import SimulatorDataSource
+from tests.client import local_client
 from tests.manual_clock import ManualClock
 
 
@@ -18,7 +17,7 @@ def make_app(tmp_path, name="f.db"):
 
 
 def test_health_has_exactly_four_fields(tmp_path):
-    with TestClient(make_app(tmp_path)) as client:
+    with local_client(make_app(tmp_path)) as client:
         response = client.get("/api/health")
         watchlist = client.get("/api/watchlist").json()
     body = response.json()
@@ -33,7 +32,7 @@ def test_health_has_exactly_four_fields(tmp_path):
 
 def test_health_answers_while_another_connection_holds_the_write_lock(tmp_path):
     app = make_app(tmp_path)
-    with TestClient(app) as client:
+    with local_client(app) as client:
         writer = connect(tmp_path / "f.db")
         writer.execute("BEGIN IMMEDIATE")
         try:
@@ -50,12 +49,12 @@ def test_health_answers_while_another_connection_holds_the_write_lock(tmp_path):
 def test_each_app_has_its_own_session_id(tmp_path):
     ids = []
     for name in ("a.db", "b.db"):
-        with TestClient(make_app(tmp_path, name)) as client:
+        with local_client(make_app(tmp_path, name)) as client:
             ids.append(client.get("/api/health").json()["session_id"])
     assert ids[0] != ids[1]
 
 
 def test_docs_endpoints_are_not_served(tmp_path):
-    with TestClient(make_app(tmp_path)) as client:
+    with local_client(make_app(tmp_path)) as client:
         for path in ("/docs", "/redoc", "/openapi.json"):
             assert client.get(path).status_code == 404

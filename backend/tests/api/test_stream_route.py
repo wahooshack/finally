@@ -3,11 +3,10 @@
 import json
 import time
 
-from fastapi.testclient import TestClient
-
 from app.db.core import DEFAULT_TICKERS, connect
 from app.main import create_app
 from app.market.simulator import SimulatorDataSource
+from tests.client import local_client
 from tests.manual_clock import ManualClock
 
 FEED_KEYS = {"feed_status", "market_mode", "session_id", "state_version", "chat_revision"}
@@ -16,7 +15,7 @@ FEED_KEYS = {"feed_status", "market_mode", "session_id", "state_version", "chat_
 def test_stream_starts_with_feed_status_then_the_ten_seeded_quotes(tmp_path):
     path = tmp_path / "s.db"
     app = create_app(db_path=path, clock=ManualClock(), source_factory=SimulatorDataSource)
-    with TestClient(app) as client:
+    with local_client(app) as client:
         con = connect(path)
         con.execute("UPDATE users_profile SET state_version = 7, chat_revision = 3")
         con.close()
