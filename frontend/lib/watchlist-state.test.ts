@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import {
+  messageLine,
+  outcomeMessage,
+  reduceList,
+  settle,
+  type ListState,
+  type Message,
+  type Outcome,
+  type Pending,
+} from "./watchlist-state";
+
+const T = "AAPL";
+const LONG = "ABCDEFGHIJ";
+const STALE_TEXT = "Watchlist not refreshed. Retrying.";
+
+function answer(code: number, status: "added" | "unchanged" | "removed" | null = null): Outcome {
+  return { kind: "answer", code, status, version: null };
+}
+
+const NETWORK: Outcome = { kind: "network" };
+
+/** Scalar view of a message, so a failure reads as one line. */
+function view(message: Message | null) {
+  return message === null ? null : `${message.tone}|${message.from}|${message.text}`;
+}
+
+describe("outcomeMessage add", () => {
+  it("shows nothing after added", () => {
+    expect(outcomeMessage("add", T, answer(200, "added"))).toBeNull();
+  });
+
+  it("reports unchanged as info", () => {
+    expect(view(outcomeMessage("add", T, answer(200, "unchanged")))).toBe(
+      "info|add|AAPL is already on the watchlist.",
+    );
+  });
+
+  it("422 asks to check the ticker", () => {
+    expect(view(outcomeMessage("add", T, answer(422)))).toBe("error|add|AAPL not added. Check the ticker.");
+  });
+
+  it("409 asks to reload", () => {
+    expect(view(outcomeMessage("add", T, answer(409)))).toBe("error|add|AAPL not added. Reload the page.");
+  });
+
+  it("503 says busy", () => {
+    expect(view(outcomeMessage("add", T, answer(503)))).toBe("error|add|AAPL not added: busy. Try again.");
+  });
+
+  it("500 and 403 show their code", () => {
+    expect(outcomeMessage("add", T, answer(500))?.text).toBe("AAPL not added (500). Try again.");
+    expect(outcomeMessage("add", T, answer(403))?.text).toBe("AAPL not added (403). Try again.");
+  });
+
+  it("a network failure asks to check the network", () => {
+    expect(view(outcomeMessage("add", T, NETWORK))).toBe("error|add|AAPL not added. Check network.");
+  });
+});
+
+describe("outcomeMessage remove", () => {
+  it("shows nothing after removed", () => {
+    expect(outcomeMessage("remove", T, answer(200, "removed"))).toBeNull();
+  });
+
+  it("404 is info", () => {
+    expect(view(outcomeMessage("remove", T, answer(404)))).toBe("info|remove|AAPL was already removed.");
+  });
+
+  it("409 and 422 ask to reload", () => {
+    expect(outcomeMessage("remove", T, answer(409))?.text).toBe("AAPL not removed. Reload the page.");
+    expect(outcomeMessage("remove", T, answer(422))?.text).toBe("AAPL not removed. Reload the page.");
+  });
+
+  it("503 says busy", () => {
+    expect(outcomeMessage("remove", T, answer(503))?.text).toBe("AAPL not removed: busy. Try again.");
+  });
+
+  it("500 shows its code", () => {
+    expect(outcomeMessage("remove", T, answer(500))?.text).toBe("AAPL not removed (500). Try again.");
+  });
+
+  it("a network failure asks to check the network", () => {
+    expect(view(outcomeMessage("remove", T, NETWORK))).toBe("error|remove|AAPL not removed. Check network.");
+  });
+});
+
+describe("message length", () => {
+  const outcomes: Outcome[] = [
+    answer(200, "unchanged"),
+    answer(404),
+    answer(409),
+    answer(422),
+    answer(503),
+    answer(500),
+    NETWORK,
+  ];
+
+  it("every text with a 10-letter ticker is at most 40 characters", () => {
+    const lengths: number[] = [];
+    for (const action of ["add", "remove"] as const) {
+      for (const outcome of outcomes) {
+        const message = outcomeMessage(action, LONG, outcome);
+        if (message) lengths.push(message.text.length);
+      }
+    }
+    expect(Math.max(...lengths)).toBe(40);
+  });
+
+  it("the stale warning fits as well", () => {
+    expect(STALE_TEXT.length).toBeLessThanOrEqual(40);
+  });
+});
+
+describe("messageLine", () => {
+  const message: Message = { text: "AAPL not added.", tone: "error", from: "add" };
+
+  it("a message wins over stale", () => {
+    expect(messageLine(message, true)).toEqual({ text: "AAPL not added.", tone: "error" });
+  });
+
+  it("stale alone gives the warning in error tone", () => {
+    expect(messageLine(null, true)).toEqual({ text: STALE_TEXT, tone: "error" });
+  });
+
+  it("neither gives null", () => {
+    expect(messageLine(null, false)).toBeNull();
+  });
+
+  it("the warning is back once the message is gone while stale holds", () => {
+    expect(messageLine(message, true)?.text).toBe("AAPL not added.");
+    expect(messageLine(null, true)?.text).toBe(STALE_TEXT);
+  });
+});
+
+const FIRST: ListState = { tickers: null, loadFailed: false, version: null, stale: false, generation: 0 };
+
+function list(state: ListState, version: number, tickers: string[], generation = state.generation) {
+  return reduceList(state, { type: "response", generation, version, tickers });
+}
+
+/** Scalar view of a list state. */
+function shape(state: ListState) {
+  return `${state.tickers?.join(",") ?? "none"}|v${state.version}|stale=${state.stale}|failed=${state.loadFailed}|g${state.generation}`;
+}
+
+describe("reduceList response", () => {
+  it("the first response applies whatever its version", () => {
+    expect(shape(list(FIRST, 7, ["A"]))).toBe("A|v7|stale=false|failed=false|g0");
+  });
+
+  it("a lower version is discarded and returns the same object", () => {
+    const applied = list(FIRST, 5, ["A", "B"]);
+    expect(list(applied, 4, ["A"])).toBe(applied);
+  });
+
+  it("an equal version applies and clears stale and loadFailed", () => {
+    const failed = reduceList(FIRST, { type: "failure", generation: 0 });
+    const applied = list(failed, 5, ["A"]);
+    const stale = reduceList(applied, { type: "failure", generation: 0 });
+    expect(shape(list(stale, 5, ["A", "B"]))).toBe("A,B|v5|stale=false|failed=false|g0");
+  });
+
+  it("a higher version applies", () => {
+    expect(shape(list(list(FIRST, 5, ["A"]), 6, ["A", "B"]))).toBe("A,B|v6|stale=false|failed=false|g0");
+  });
+
+  it("versions 3 then 2 keep 3", () => {
+    const three = list(FIRST, 3, ["A", "B"]);
+    expect(shape(list(three, 2, ["A"]))).toBe("A,B|v3|stale=false|failed=false|g0");
+  });
+
+  it("a discarded response leaves stale set", () => {
+    const stale = reduceList(list(FIRST, 5, ["A"]), { type: "failure", generation: 0 });
+    expect(list(stale, 4, ["A"])).toBe(stale);
+    expect(stale.stale).toBe(true);
+  });
+});
+
+describe("reduceList failure", () => {
+  it("before the first list sets loadFailed only", () => {
+    expect(shape(reduceList(FIRST, { type: "failure", generation: 0 }))).toBe("none|vnull|stale=false|failed=true|g0");
+  });
+
+  it("afterwards sets stale only and keeps tickers and version", () => {
+    const applied = list(FIRST, 5, ["A"]);
+    expect(shape(reduceList(applied, { type: "failure", generation: 0 }))).toBe("A|v5|stale=true|failed=false|g0");
+  });
+});
+
+describe("reduceList restart", () => {
+  it("adds one generation, clears the version and keeps tickers and stale", () => {
+    const stale = reduceList(list(FIRST, 5, ["A"]), { type: "failure", generation: 0 });
+    expect(shape(reduceList(stale, { type: "restart" }))).toBe("A|vnull|stale=true|failed=false|g1");
+  });
+
+  it("the first response of the new generation applies even with a lower version", () => {
+    const restarted = reduceList(list(FIRST, 9, ["A"]), { type: "restart" });
+    expect(shape(list(restarted, 1, ["B"]))).toBe("B|v1|stale=false|failed=false|g1");
+  });
+});
+
+describe("generation guard", () => {
+  const restarted = reduceList(list(FIRST, 2, ["A"]), { type: "restart" });
+
+  it("an older response is discarded even with a higher version", () => {
+    expect(reduceList(restarted, { type: "response", generation: 0, version: 99, tickers: ["Z"] })).toBe(restarted);
+  });
+
+  it("an older failure is discarded and sets no stale", () => {
+    const result = reduceList(restarted, { type: "failure", generation: 0 });
+    expect(result).toBe(restarted);
+    expect(result.stale).toBe(false);
+  });
+});
+
+describe("settle", () => {
+  const pending: Pending[] = [
+    { ticker: "A", version: 3, announce: "A added to the watchlist.", reveal: "scroll" },
+    { ticker: "B", version: 5, announce: null, reveal: "select" },
+    { ticker: "C", version: 4, announce: null, reveal: null },
+  ];
+
+  it("entries up to the applied version are done, in order, and the rest stay", () => {
+    const { done, rest } = settle(pending, 4);
+    expect(done.map((p) => p.ticker).join()).toBe("A,C");
+    expect(rest.map((p) => p.ticker).join()).toBe("B");
+  });
+
+  it("nothing is done below every version", () => {
+    expect(settle(pending, 2).done.length).toBe(0);
+  });
+
+  it("an entry with version 0 is done by any applied list", () => {
+    const zero: Pending = { ticker: "Z", version: 0, announce: null, reveal: null };
+    expect(settle([zero], 0).done.length).toBe(1);
+    expect(settle([zero], 7).done.length).toBe(1);
+  });
+});

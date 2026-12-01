@@ -1,29 +1,29 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { addTicker } from "../lib/watchlist-sync";
+import { useStore } from "../lib/market-store";
+import { addTicker, clearMessage, watchlistStore } from "../lib/watchlist-sync";
 
 const INPUT =
-  "h-6 w-32 rounded-sm border border-line bg-bg px-2 text-xs text-text placeholder:text-muted " +
-  "focus-visible:-outline-offset-2";
-const BUTTON =
-  "h-6 w-16 rounded-sm text-xs font-semibold focus-visible:-outline-offset-2 ";
+  "focus-inset h-6 w-32 rounded-sm border border-line bg-bg px-2 text-xs text-text placeholder:text-muted";
+const BUTTON = "focus-inset h-6 w-16 rounded-sm text-xs font-semibold ";
 
 /** Ticker input and Add button for the Watchlist title bar. */
 export function AddForm() {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const invalid = useStore(watchlistStore, (s) => s.message?.from === "add");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const ticker = value.trim();
-    if (pending || ticker === "") return;
+    if (pending) return;
     setPending(true);
-    const added = await addTicker(ticker);
+    const result = await addTicker(value);
     setPending(false);
-    if (added) setValue("");
+    if (result === "ok") setValue("");
     input.current?.focus();
+    if (result === "invalid") input.current?.select();
   }
 
   return (
@@ -42,10 +42,15 @@ export function AddForm() {
         autoCapitalize="characters"
         spellCheck={false}
         aria-label="Ticker to add"
+        aria-invalid={invalid}
+        aria-describedby={invalid ? "watchlist-message" : undefined}
         placeholder="Add ticker"
         value={value}
         readOnly={pending}
-        onChange={(event) => setValue(event.target.value.toUpperCase())}
+        onChange={(event) => {
+          clearMessage();
+          setValue(event.target.value.toUpperCase());
+        }}
         className={INPUT}
       />
       <button

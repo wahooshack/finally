@@ -7,11 +7,11 @@ import {
   connectionStore,
   feedStore,
   quotesStore,
-  tickersStore,
   useStore,
   useStores,
 } from "../lib/market-store";
 import type { FeedStatus } from "../lib/types";
+import { watchlistStore } from "../lib/watchlist-sync";
 import { StatusShape, type Shape } from "./StatusShape";
 
 interface SlotProps {
@@ -98,9 +98,9 @@ function FeedSegment() {
 }
 
 function SourceAgeSegment() {
-  const age = useStores([quotesStore, tickersStore, clockStore], () =>
+  const age = useStores([quotesStore, watchlistStore, clockStore], () =>
     oldestSourceAge(
-      tickersStore.get().map((ticker) => quotesStore.get()[ticker]?.quoted_at ?? null),
+      (watchlistStore.get().tickers ?? []).map((ticker) => quotesStore.get()[ticker]?.quoted_at ?? null),
       clockStore.get(),
     ),
   );

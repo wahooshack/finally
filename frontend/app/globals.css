@@ -41,6 +41,12 @@ body {
   outline-offset: 2px;
 }
 
+/* Title-bar controls sit inside the clipped panel, so their ring is drawn inside the control.
+   Unlayered like the rule above and placed after it; a Tailwind utility would lose to it. */
+.focus-inset:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Watchlist price flash (WATCH-04). The row script sets data-flash and the snap class, forces a
    reflow and removes snap, so tint and triangle snap on and then fade over 500 ms. */
 .price-cell {
