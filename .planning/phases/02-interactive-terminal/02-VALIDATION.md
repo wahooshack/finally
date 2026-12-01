@@ -60,7 +60,7 @@ Task IDs and waves are assigned by the plans; this map fixes what each requireme
 
 - [ ] `backend/tests/client.py` (`local_client`) and the 13 `TestClient(app)` call sites moved to it, with PLAT-07
 - [ ] `backend/tests/db/test_mutations.py`, `backend/tests/api/test_watchlist_mutations.py`, `backend/tests/api/test_local_only.py`, `backend/tests/market/test_service_reconcile.py`
-- [ ] `backend/tests/e2e_support/` fixture app, `E2E_APP` switch and fixture-spec ignore rule in `test/playwright.config.ts`
+- [ ] `backend/tests/e2e_support/` fixture app, `E2E_FIXTURE` switch and fixture-spec ignore rule in `test/playwright.config.ts`
 - [ ] `frontend/lib/*.test.ts` for each pure function in 02-UI-SPEC "Pure logic"
 - [ ] `BUSY_TIMEOUT_S` in `backend/app/db/core.py`, lowered by tests
 - [ ] `lightweight-charts` exact pin, after the human-verify checkpoint

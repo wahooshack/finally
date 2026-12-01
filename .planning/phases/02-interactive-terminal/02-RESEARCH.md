@@ -566,14 +566,17 @@ def test_missing_origin_and_get_with_foreign_origin_pass(): ...
 | A7 | The container overlay image (`test/Dockerfile.e2e`) may be deferred to Phase 7 because no Phase 2 success criterion needs a container-side fixture (SKELETON said "Phase 2") | Q5 | Medium: the user may want it now; cost is small, the Dockerfile and the `.gitattributes` line are both specified |
 | A8 | First-event rules (no refetch trigger while the applied version is null; no session filtering while the applied session is null) are the intended reading of the UI-SPEC | UI-SPEC vs code | Low |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Overlay image now or in Phase 7?**
    - Known: C1 (01-RESEARCH) put `test/Dockerfile.e2e` in Phase 2; the roadmap says TEST-03 completes in Phase 7; the five success criteria are provable with a local fixture app plus `docker restart` of the production image.
    - Unclear: whether the user wants the container fixture exercised now.
    - Recommendation: defer, record it in the plan as a deliberate scope call (A7).
+   - RESOLVED: deferred to Phase 7 with TEST-03 (02-06 "Decisions taken at planning", A7). The fixture app itself is built in 02-06; criterion 4 is proven there against local uvicorn, criterion 5 in 02-11 against the production image.
 2. **`setData` at the 1,000-point cap on the main chart** resets the user's pan once; alternative is to let the main series grow until Phase 6. Recommendation: apply `setData` at the cap (A5).
+   - RESOLVED, against the recommendation: the main chart keeps using `update` at the cap, because the UI-SPEC allows `setData` only on a selection change (02-10 "Decisions taken at planning" and Task 2). Sparklines redraw from their buffer at the cap (02-09 "Decisions taken at planning"). The drawn bound of the main chart belongs to UI-07 in Phase 6.
 3. **Package pin age.** 5.3.0 is 20 days old; 5.2.1 is a soaked fallback. Recommendation: 5.3.0 behind the human-verify checkpoint, as fixed by STACK.md and UI-SPEC.
+   - RESOLVED: exactly 5.3.0, behind the blocking human approval of 02-02 Task 2; 5.2.1 only if the human asks for it there (02-02 "Decisions taken at planning"). The lock changes only after the approval is committed (02-02 Task 3).
 
 ## Environment Availability
 

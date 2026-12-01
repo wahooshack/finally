@@ -92,7 +92,39 @@ Plans:
   3. Repeating an add or remove with the same request ID returns the stored response and changes nothing, a conflicting reuse returns 409, a locked database returns 503 with no partial change, and requests with a foreign Host or a mutating foreign Origin are rejected
   4. When a subscription update fails, the watchlist change stays, the header shows the feed as degraded, and the 5-second reconcile loop recovers it for watched and held tickers
   5. After a backend restart the open page clears its quotes and charts, reconnects, and explains that simulator prices reset
-**Plans**: TBD
+**Plans**: 12 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-02-PLAN.md — Chart library reviewed, approved by the user, then locked
+- [ ] 02-03-PLAN.md — Host and Origin guard on the whole app
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-01-PLAN.md — Tracer: add a ticker end to end, form to streaming row
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-04-PLAN.md — Add: replay, 409, 503, rollback and races proven
+- [ ] 02-05-PLAN.md — Add flow in the browser: outcomes, message line, guards (U-01)
+- [ ] 02-06-PLAN.md — Degraded feed and recovery, held tickers, scripted E2E fixture
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-07-PLAN.md — Session change % in rows, simulator re-add fix (WR-04)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-08-PLAN.md — Remove, selection, keyboard and touch (U-02)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-09-PLAN.md — Sparklines, buffers and frame filter
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-10-PLAN.md — Main chart (U-03)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-11-PLAN.md — Restart notice (U-04) and watchlist sync between tabs
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 02-12-PLAN.md — Acceptance on the real image, smoke checks, docs
+
 **UI hint**: yes
 
 **Also builds** (completes later): watchlist removal (WATCH-03, Phase 3), ticker selection and chart fallback (WATCH-06, Phase 3), 404/409/422/503 mappings (PLAT-04, Phase 3), watchlist sync between tabs (UI-03, Phase 6), series buffer bounds (UI-07, Phase 6).
@@ -214,7 +246,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
-| 2. Interactive Terminal | 0/TBD | Not started | - |
+| 2. Interactive Terminal | 0/12 | Planned | - |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
