@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addTicker, refetch, startWatchlist, watchlistStore } from "./watchlist-sync";
+import { addTicker, refetch, removeTicker, select, startWatchlist, watchlistStore } from "./watchlist-sync";
 
 interface Reply {
   status?: number;
@@ -11,7 +11,7 @@ interface Reply {
 
 const server = { version: 1, tickers: ["AAPL"] };
 let replies: Record<string, Reply[]>;
-let log: { method: string; id?: string }[];
+let log: { method: string; id?: string; url: string }[];
 let stop: () => void;
 
 function listJson(version: number, tickers: string[]) {
@@ -35,19 +35,20 @@ beforeEach(() => {
   vi.useFakeTimers();
   server.version = 1;
   server.tickers = ["AAPL"];
-  replies = { GET: [], POST: [] };
+  replies = { GET: [], POST: [], DELETE: [] };
   log = [];
-  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(init.body as string) : null;
-    log.push({ method, id: body?.request_id });
+    const id = body?.request_id ?? new URL(url, "http://localhost").searchParams.get("request_id") ?? undefined;
+    log.push({ method, id, url });
     const reply = replies[method].shift() ?? {};
     if (reply.gate) await reply.gate;
     if (reply.reject) throw new TypeError("network");
     const fallback =
       method === "GET"
         ? listJson(server.version, server.tickers)
-        : { status: "added", state_version: server.version };
+        : { status: method === "DELETE" ? "removed" : "added", state_version: server.version };
     return new Response(reply.badBody ? "not json" : JSON.stringify(reply.json ?? fallback), {
       status: reply.status ?? 200,
     });
@@ -284,5 +285,152 @@ describe("mounting", () => {
     await flush();
     expect(state().tickers?.join()).toBe("AAPL");
     expect(state().version).toBe(1);
+  });
+});
+
+function deletes() {
+  return log.filter((entry) => entry.method === "DELETE");
+}
+
+describe("remove request identity", () => {
+  it("sends DELETE /api/watchlist/{T} with a fresh UUID in the query", async () => {
+    await started();
+    await removeTicker("AAPL");
+    await removeTicker("AAPL");
+    const [first, second] = deletes();
+    expect(first.url).toMatch(/^\/api\/watchlist\/AAPL\?request_id=[0-9a-f-]{36}$/);
+    expect(first.id).not.toBe(second.id);
+  });
+
+  it("a rejected DELETE is sent again once with the same request_id", async () => {
+    await started();
+    replies.DELETE = [{ reject: true }, {}];
+    await removeTicker("AAPL");
+    const [first, second] = deletes();
+    expect(deletes().length).toBe(2);
+    expect(second.id).toBe(first.id);
+  });
+
+  it("two network failures stop at two sends, show the message and refetch once", async () => {
+    await started();
+    const before = count("GET");
+    replies.DELETE = [{ reject: true }, { reject: true }];
+    await removeTicker("AAPL");
+    await flush();
+    expect(deletes().length).toBe(2);
+    expect(state().message?.text).toBe("AAPL not removed. Check network.");
+    expect(count("GET")).toBe(before + 1);
+  });
+});
+
+describe("remove results", () => {
+  it("200 refetches and announces only once the list shows the removal", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    const held = gate();
+    server.version = 2;
+    replies.DELETE = [{ json: { status: "removed", state_version: 2 } }];
+    replies.GET = [{ gate: held.promise, json: listJson(2, ["MSFT"]) }];
+    await removeTicker("AAPL");
+    await flush();
+    expect(state().announcement).toBe("");
+    expect(state().tickers?.join()).toBe("AAPL,MSFT");
+
+    held.open();
+    await flush();
+    expect(state().tickers?.join()).toBe("MSFT");
+    expect(state().announcement).toBe("AAPL removed from the watchlist.");
+    expect(state().message).toBeNull();
+  });
+
+  it("404 shows the info message, refetches and announces nothing", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    const before = count("GET");
+    replies.DELETE = [{ status: 404, json: {} }];
+    replies.GET = [{ json: listJson(1, ["MSFT"]) }];
+    await removeTicker("AAPL");
+    await flush();
+    expect(state().message?.text).toBe("AAPL was already removed.");
+    expect(state().message?.tone).toBe("info");
+    expect(count("GET")).toBe(before + 1);
+    expect(state().tickers?.join()).toBe("MSFT");
+    expect(state().announcement).toBe("");
+  });
+
+  it.each([409, 422, 503, 500])("%i sets its message and issues no GET", async (status) => {
+    await started();
+    const before = count("GET");
+    replies.DELETE = [{ status, json: {} }];
+    await removeTicker("AAPL");
+    await flush();
+    expect(count("GET")).toBe(before);
+    expect(state().message?.text).toMatch(/^AAPL not removed/);
+    expect(state().tickers?.join()).toBe("AAPL");
+  });
+
+  it("clears the previous message and announcement when a remove starts", async () => {
+    await started();
+    replies.DELETE = [{ status: 503, json: {} }, {}];
+    await removeTicker("AAPL");
+    expect(state().message?.text).toBe("AAPL not removed: busy. Try again.");
+    await removeTicker("AAPL");
+    expect(state().message).toBeNull();
+  });
+});
+
+describe("selection", () => {
+  it("the first applied list selects the first ticker", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    expect(state().selected).toBe("AAPL");
+  });
+
+  it("select changes the selection", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    select("MSFT");
+    expect(state().selected).toBe("MSFT");
+  });
+
+  it("removing the selected ticker falls back to the first listed one", async () => {
+    server.tickers = ["AAPL", "MSFT", "TSLA"];
+    await started();
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL", "TSLA"];
+    await removeTicker("MSFT");
+    await flush();
+    expect(state().selected).toBe("AAPL");
+  });
+
+  it("an emptied list has no selection and the next list selects its first ticker", async () => {
+    await started();
+    server.version = 2;
+    server.tickers = [];
+    await removeTicker("AAPL");
+    await flush();
+    expect(state().selected).toBeNull();
+    server.version = 3;
+    server.tickers = ["AAPL"];
+    await refetch();
+    await flush();
+    expect(state().selected).toBe("AAPL");
+  });
+
+  it("a re-added ticker does not take the selection from another one", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["MSFT"];
+    await removeTicker("AAPL");
+    await flush();
+    server.version = 3;
+    server.tickers = ["MSFT", "AAPL"];
+    replies.POST = [{ json: { status: "added", state_version: 3 } }];
+    await addTicker("AAPL");
+    await flush();
+    expect(state().selected).toBe("MSFT");
   });
 });
