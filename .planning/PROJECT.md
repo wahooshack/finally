@@ -31,22 +31,29 @@ Built in Phase 1 (2026-11-30, 217 backend tests, container specs and user UAT pa
 - ✓ Dark eight-panel layout; header with connection, feed and source age; reconnect without reload — Phase 1
 - ✓ Dockerfile, named volume, loopback port, non-root user, container smoke script — Phase 1
 
+Built in Phase 2 (2026-12-01, 393 backend, 241 Vitest, 133 local + 3 fixture + 135 container browser tests, UAT 5/5):
+
+- ✓ Subscription reconciliation (startup, after mutations, every 5 s) with degraded feed status and retry; session change % end to end, re-add keeps last price and baseline — Phase 2
+- ✓ Shared write helper: `BEGIN IMMEDIATE`, request identity checked first, stored response replay, 409 on conflict, 503 on lock — Phase 2 (watchlist; trades and chat reuse it later)
+- ✓ Watchlist add and remove by mouse, keyboard and touch — Phase 2
+- ✓ Host and Origin checks app-wide (`LocalOnly`), proven on the image — Phase 2
+- ✓ Row sparklines and the selected-ticker main chart from the stream, bounded buffers — Phase 2
+- ✓ Restart detection by `session_id` with cache reset and an explaining strip; other-tab watchlist changes appear — Phase 2
+
 ### Active
 
 All of PLAN.md is v1:
 
-- [ ] Subscription reconciliation and session change % end to end (PLAN 6)
-- [ ] Write transactions on WAL (PLAN 7)
-- [ ] Watchlist add and remove (PLAN 6, 8)
+- [ ] Write transactions for trades and chat on the shared helper (PLAN 7)
 - [ ] Market-order trading with atomic transactions and per-ticker-state outcomes (PLAN 6, 7, 8)
 - [ ] Portfolio valuation, snapshots and history with stale/unavailable rules (PLAN 6, 7, 8)
-- [ ] Idempotent mutations through client request IDs (PLAN 7)
+- [ ] Idempotent trade and chat mutations through client request IDs (PLAN 7)
 - [ ] AI chat with structured outputs, auto-executed actions, journaling and startup recovery (PLAN 7, 9)
-- [ ] Remaining terminal panels: charts, sparklines, heatmap, P&L, positions, trade bar, chat (PLAN 2, 10)
-- [ ] Multi-tab sync, restart detection and stale-state handling in the UI (PLAN 6, 10)
+- [ ] Remaining terminal panels: heatmap, P&L, positions, trade bar, chat (PLAN 2, 10)
+- [ ] Multi-tab sync for portfolio and chat, stale-state handling in the UI (PLAN 6, 10)
+- [ ] Main chart bound to the 1,000-point buffer (UI-07; review WR-03 deferred to Phase 6)
 - [ ] Keyboard operation, visible focus, text cues alongside color, functional at 1024 x 768 (PLAN 2)
 - [ ] Trade history panel and chat starter prompts (PLAN 8, 10)
-- [ ] Host and Origin checks (PLAN 2)
 - [ ] Start/stop scripts (PLAN 11)
 - [ ] Backend and frontend unit tests, deterministic Playwright E2E, clean-container smoke check (PLAN 12)
 
@@ -65,7 +72,7 @@ All of PLAN.md is v1:
 
 ## Context
 
-- After Phase 1: the app, database schema, watchlist page, Docker image and local/container browser specs exist. Trading, charts, chat and start/stop scripts do not.
+- After Phase 2: the watchlist is editable (add/remove with request identity), every row has a sparkline, the selected ticker has a live chart, restarts are detected, and Host/Origin checks guard the app. Trading, portfolio panels, chat and start/stop scripts do not exist yet.
 - `planning/MARKET_DATA_SUMMARY.md` lists what the core does and what remains. `planning/MARKET_DATA_DESIGN.md` has implementation guidance, with code, for the remaining market work. Other files in `planning/` are reference material.
 - PLAN.md was amended on 2026-11-29 (see Key Decisions). The "Still to do" item in the market summary about pinning 3.13 is done (`backend/.python-version`).
 - A `.env` with `OPENROUTER_API_KEY` exists at the project root (gitignored).
@@ -102,6 +109,10 @@ All of PLAN.md is v1:
 | Human approval of lockfiles before the first install | Package compromises reported in 2026 | Approved 2026-11-29 |
 | Container runs as non-root uid 10001 | Limits what a compromised process can do | Good: fresh named volume is writable |
 | Database CHECK constraints (quantity > 0 and others) | User chose plan plus constraints | Phase 3: a full sell must delete the row, never set 0 first |
+| lightweight-charts 5.3.0 and fancy-canvas 2.1.0 approved before install | New SUS-rated packages; exact pin, hash-carrying lock | Approved 2026-12-01 (02-02) |
+| Ticker must contain a letter (PLAN.md section 8 amended) | Dots-only tickers could be added but never removed | Good: review WR-01 fixed |
+| Main chart does not reload on buffer trim | Reloading reset the user's pan every second | Deferred to UI-07 (Phase 6) |
+| Simulator remembers the last price of a removed ticker | A random reseed broke the retained session baseline | Good: re-add resumes, MKT-02 verified |
 
 ## Evolution
 
@@ -121,4 +132,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-30 after Phase 1*
+*Last updated: 2026-12-01 after Phase 2*

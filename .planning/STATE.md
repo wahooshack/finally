@@ -20,10 +20,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-30)
+See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** The live trading loop plus AI copilot works end to end: prices stream, trades execute correctly, and the AI really executes trades and reports what actually happened.
-**Current focus:** Phase 02 — Interactive Terminal
+**Current focus:** Phase 3 — Trading
 
 ## Current Position
 
@@ -69,6 +69,9 @@ Recent decisions affecting current work:
 - [Phase 1]: CHECK constraints in the schema; a full sell must delete the position row (Phase 3)
 - [Phase 1]: Non-root container user; test sources live only in tests
 - [Phase 1]: UAT 3/3, security 28/28 closed, UI audit 22/24 (code only, no screenshots)
+- [Phase 2]: Shared write helper (BEGIN IMMEDIATE, identity first, replay, 409, 503) is the path trades and chat must reuse
+- [Phase 2]: Ticker must contain a letter (PLAN.md section 8 amended); simulator remembers the last price of a removed ticker
+- [Phase 2]: UAT 5/5, Nyquist validated, security 36/36 closed, UI audit 19/24, re-review 0 critical/0 warning
 
 ### Pending Todos
 
@@ -78,9 +81,10 @@ None yet.
 
 Still to settle during phase planning (see .planning/research/SUMMARY.md):
 
-- [Phase 2]: WR-04 simulator re-add reseeds an unknown ticker at random while its baseline is retained; breaks MKT-02, so plan the fix
-- [Phase 2]: user wants a per-row line graph; the planned sparklines (WATCH-05) cover it
-- [Phase 3]: header Total and Cash put `aria-label` on a generic span; give them real accessible text
+- [Phase 3]: header Total and Cash put `aria-label` on a generic span; give them real accessible text (02-UI-REVIEW also flags it, with the remove X over the sparkline and the clipped last row at 1024x768)
+- [Phase 6]: 02-REVIEW WR-03 deferred to UI-07: the main chart series can exceed the 1,000-point buffer in a long session
+- [Any]: 02-REVIEW IN-01 (late message from an older mount, dev/HMR only) and IN-02 (pre-fix dots-only rows undeletable) open, info only
+- [Any]: the `finally` container on port 8000 still runs the 2026-11-30 Phase 1 image; rebuild from HEAD before demos
 - [Phase 7]: 01-REVIEW.md WR-01 to WR-03, fix the smoke script checks and trap before reuse
 - [Any]: 01-VALIDATION.md is still draft; `/gsd-validate-phase 1` not run
 - [Phase 5]: C2 LiteLLM pin on install day, C5 provider schema (live spike before planning the runner)
@@ -95,6 +99,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-30T09:20:48.606Z
+Last session: 2026-12-02T03:50:00.000Z
 Stopped at: Phase 02 complete, ready to plan Phase 3
-Resume file: .planning/phases/02-interactive-terminal/02-UI-SPEC.md
+Resume file: None
