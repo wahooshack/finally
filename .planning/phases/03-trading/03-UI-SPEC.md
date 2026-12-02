@@ -1,7 +1,7 @@
 ---
 phase: "3"
 slug: "trading"
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-12-01"
@@ -436,9 +436,9 @@ Other fixed strings: placeholders `Ticker`, `Quantity`; input labels `Ticker to 
 
 ## UI Considerations
 
-Populated by the ui-phase UI-consideration probe. Element kinds assigned by the researcher from the contract above (no user confirmation was possible): E1 trade-bar: form + interactive-control + static-content; E2 positions-table: list-collection + static-content + interactive-control; E3 header-values: static-content; E4 positions-summary: static-content; E5 sell-all: interactive-control. Copy lives in the Copywriting Contract and is only referenced here.
+Populated by the ui-phase UI-consideration probe (engine run after checker approval, 2026-12-02). Element kinds: E1 trade-bar: form + interactive-control + static-content; E2 positions-table: list-collection + static-content + interactive-control; E3 header-values: static-content; E4 positions-summary: static-content; E5 sell-all: interactive-control. The engine left E3 unclassified and read E5 as a list; the user confirmed the kinds above, kept all resolutions as written, and kept all seven Decisions to confirm. Copy lives in the Copywriting Contract and is only referenced here.
 
-Applicable state considerations resolved: 19 covered, 3 backstop, 0 unresolved
+Applicable state considerations resolved: 20 covered, 3 backstop, 0 unresolved
 
 | Category | Element | Status | Resolution |
 |----------|---------|--------|------------|
@@ -462,6 +462,7 @@ Applicable state considerations resolved: 19 covered, 3 backstop, 0 unresolved
 | overflow | E4-positions-summary | resolved (explicit) | Title, Profit and valuation status use about 312 of the 362px title-bar content in the worst case, so the bar never wraps |
 | long-text | E4-positions-summary | resolved (explicit) | Profit uses the fixed signed `formatSignedUsd` rule and is `--` when not freshly valued; the status word is one of three fixed words |
 | loading | E5-sell-all | resolved (explicit) | The pressed button reads `Selling` and is `aria-disabled`, and every other trade control is `aria-disabled` until the answer |
+| partial | E5-sell-all | resolved (explicit) | Sell all is `aria-disabled` while the holding's effective status is stale or unavailable, the row's sub-row states why, and the button stays focusable |
 | error | E5-sell-all | resolved (explicit) | A failure shows its message in the Trade region, the row stays, and focus stays on the button; a success removes the row and applies the row-removal focus rule |
 | long-text | E5-sell-all | resolved (explicit) | The label is the fixed `Sell all` in a 64px button and the accessible name adds the ticker |
 
@@ -469,7 +470,7 @@ Applicable state considerations resolved: 19 covered, 3 backstop, 0 unresolved
 
 ## Decisions to confirm
 
-No user answers exist for this phase, so these are researcher defaults. Each is cheap to reverse before planning.
+Researcher defaults, all seven confirmed by the user on 2026-12-02. They are locked for planning.
 
 1. **Trading availability (research A4, PLAN 10 wording).** Buy and Sell pause only for a watched or held ticker whose effective quote is not fresh; an untracked ticker stays enabled so `not_tracked` is reachable. The alternative (disable for any ticker without a fresh quote) makes TRADE-03's first rejection unreachable from the UI.
 2. **Profit location (research Open Question 1).** In the Positions title bar, not the header; the header would overflow at 1024 by about 120px.
@@ -494,12 +495,12 @@ Phase 3 adds no npm or registry dependency.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (single-word Buy, Sell, Sell all kept as recorded)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: FLAG (non-multiple-of-4 figures are measured widths and running room, not spacing tokens)
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-02 (gsd-ui-checker, 2 non-blocking FLAGs)
