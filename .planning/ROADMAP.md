@@ -23,7 +23,7 @@ FinAlly grows in vertical slices from the existing market data core. Phase 1 put
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Live Watchlist** - One container streams simulated prices for 10 tickers into the dark terminal (completed 2026-11-30)
-- [ ] **Phase 2: Interactive Terminal** - User edits the watchlist and charts any ticker, surviving restarts and provider failures
+- [x] **Phase 2: Interactive Terminal** - User edits the watchlist and charts any ticker, surviving restarts and provider failures (completed 2026-12-01)
 - [ ] **Phase 3: Trading** - User buys and sells at live prices and sees correct cash, positions and P&L
 - [ ] **Phase 4: Portfolio Insight** - User sees a treemap, value over time and trade history
 - [ ] **Phase 5: AI Copilot** - User chats with an AI that analyzes, trades and reports what actually happened
@@ -92,7 +92,7 @@ Plans:
   3. Repeating an add or remove with the same request ID returns the stored response and changes nothing, a conflicting reuse returns 409, a locked database returns 503 with no partial change, and requests with a foreign Host or a mutating foreign Origin are rejected
   4. When a subscription update fails, the watchlist change stays, the header shows the feed as degraded, and the 5-second reconcile loop recovers it for watched and held tickers
   5. After a backend restart the open page clears its quotes and charts, reconnects, and explains that simulator prices reset
-**Plans**: 12/12 plans executed
+**Plans**: 12/12 plans complete
 
 Plans:
 **Wave 1**
@@ -246,7 +246,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
-| 2. Interactive Terminal | 12/12 | In Progress | - |
+| 2. Interactive Terminal | 12/12 | Complete    | 2026-12-01 |
 | 3. Trading | 0/TBD | Not started | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
