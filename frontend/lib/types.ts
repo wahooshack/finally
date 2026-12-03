@@ -32,6 +32,28 @@ export interface WatchlistResponse {
 
 export type QuoteFrame = Record<string, Quote & { ticker: string; timestamp: number | null }>;
 
+export type TradeSide = "buy" | "sell";
+
+export interface TradeResponse {
+  request_id: string;
+  status: "executed";
+  state_version: number;
+  trade: {
+    id: string;
+    ticker: string;
+    side: TradeSide;
+    quantity: number;
+    price: number;
+    total: number;
+    executed_at: string;
+    quoted_at: string;
+    fetched_at: string;
+  };
+  cash_balance: number;
+  position: { ticker: string; quantity: number; avg_cost: number } | null;
+  watchlist_added: boolean;
+}
+
 export interface FeedEvent {
   feed_status: FeedStatus;
   market_mode: MarketMode;

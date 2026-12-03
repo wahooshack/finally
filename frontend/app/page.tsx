@@ -2,6 +2,7 @@ import { ChartPanel } from "../components/ChartPanel";
 import { Header } from "../components/Header";
 import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
+import { TradePanel } from "../components/TradePanel";
 import { WatchlistPanel } from "../components/WatchlistPanel";
 
 /** A framed panel that shows the shared placeholder line. */
@@ -21,7 +22,7 @@ export default function Page() {
       <main className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_40px] gap-2 full:grid-cols-[320px_minmax(0,1fr)_320px]">
         <div className="flex min-h-0 flex-col gap-2">
           <WatchlistPanel />
-          <Placeholder title="Trade" id="trade" className="h-28 shrink-0" />
+          <TradePanel />
         </div>
         <div className="min-h-0 overflow-y-auto" data-testid="center-column">
           <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
