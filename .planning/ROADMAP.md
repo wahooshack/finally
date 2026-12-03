@@ -146,7 +146,28 @@ Plans:
   3. A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code
   4. User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says
   5. When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled
-**Plans**: TBD
+**Plans**: 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Tracer: buy and sell from the trade bar end to end, one captured quote per trade
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-02-PLAN.md — Trade rules exact: check order, precision guards, residuals, held-but-unwatched re-add, route error contract
+- [ ] 03-03-PLAN.md — Pure valuation, shared case table, GET /api/portfolio, held removal re-checked live
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-04-PLAN.md — Portfolio store with guards, frontend valuation, live Total and Cash in the header
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-05-PLAN.md — Positions panel: live rows, Profit, stale and unavailable labels, restart refetch
+- [ ] 03-06-PLAN.md — Trade bar complete: validation, pending, same-ID resend, outcomes, paused state
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-07-PLAN.md — Held tickers and selection fallback, Sell all closing a position exactly
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-08-PLAN.md — Error contract sweep, layout backstops, docs, full acceptance on the real image
 **UI hint**: yes
 
 **Also builds** (completes later): overspend and oversell protection proven for competing manual trades, with an injected write failure rolling everything back (TRADE-05, Phase 6), trade sync between tabs (UI-03, Phase 6).
@@ -247,7 +268,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
 | 2. Interactive Terminal | 12/12 | Complete    | 2026-12-01 |
-| 3. Trading | 0/TBD | Not started | - |
+| 3. Trading | 0/8 | Planned | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
 | 6. AI Durability | 0/TBD | Not started | - |
