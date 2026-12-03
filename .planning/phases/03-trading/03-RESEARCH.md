@@ -372,14 +372,17 @@ Trades row columns to fill: `id` (uuid4), `ticker`, `side`, `quantity`, `price`,
 | A8 | Playwright `channel: "chrome"` is installed on this machine (used by earlier phases per `test/playwright.config.ts`; not probed this session) | Validation | Low |
 | A9 | Adding the portfolio refetch to `onStateVersion` and restart now (instead of waiting for UI-03 in Phase 6) is wanted | Pattern 7 | Low: it is a few lines and avoids a stale portfolio after a watchlist/restart event; Phase 6 still owns the cross-tab proof |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Where does Profit appear?**
    - Known: Success Criterion 1 requires profit to update live; PLAN 10 lists header as total value, connection, feed, cash; the P&L chart "profit label" is Phase 4.
    - Unclear: header (width risk at 1024) versus a summary line in the Positions panel.
    - Recommendation: decide in `/gsd-ui-phase 3`; default to a Positions panel summary line (Total, Cash, Profit) plus header Total and Cash.
+   - RESOLVED: Profit sits in the Positions title bar, not the header; the header keeps Total and Cash (03-UI-SPEC.md "Decisions to confirm" 2, confirmed by the user on 2026-12-02; built in 03-05, header values in 03-04).
 2. **Do chat-only error codes (A1) need user sign-off?** Recommendation: proceed with `invalid_quantity`, list it in the Phase 5 context.
+   - RESOLVED: `invalid_quantity` is the precision rejection code, with the UI-SPEC 400 detail text (03-UI-SPEC.md "Decisions to confirm" 5, confirmed by the user on 2026-12-02; built in 03-02, and Phase 5 chat lists the same code).
 3. **Should the trade bar prefill the ticker when a position row or watchlist row is selected?** Not required by PLAN; discretionary, keep it out unless the UI-SPEC wants it.
+   - RESOLVED: no prefill, and Enter does not submit the trade bar (03-UI-SPEC.md "Decisions to confirm" 6, confirmed by the user on 2026-12-02; 03-01 builds the panel without a form, and no plan adds a prefill).
 
 ## Environment Availability
 

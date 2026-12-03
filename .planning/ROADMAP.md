@@ -146,18 +146,19 @@ Plans:
   3. A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code
   4. User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says
   5. When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled
-**Plans**: 8 plans
+**Plans**: 9 plans
 
 Plans:
 **Wave 1**
 - [ ] 03-01-PLAN.md — Tracer: buy and sell from the trade bar end to end, one captured quote per trade
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-02-PLAN.md — Trade rules exact: check order, precision guards, residuals, held-but-unwatched re-add, route error contract
 - [ ] 03-03-PLAN.md — Pure valuation, shared case table, GET /api/portfolio, held removal re-checked live
+- [ ] 03-09-PLAN.md — Money and quantity formats, portfolio types, guarded portfolio reducer, held set and quote seeding
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-04-PLAN.md — Portfolio store with guards, frontend valuation, live Total and Cash in the header
+- [ ] 03-02-PLAN.md — Trade rules exact: check order, precision guards, residuals, held-but-unwatched re-add, route error contract
+- [ ] 03-04-PLAN.md — Frontend valuation, portfolio store wiring, live Total and Cash in the header
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 03-05-PLAN.md — Positions panel: live rows, Profit, stale and unavailable labels, restart refetch
