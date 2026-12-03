@@ -18,6 +18,19 @@ async function openPage(page: Page, width: number, height: number) {
   });
   await page.setViewportSize({ width, height });
   await installFakeStream(page, TEN.map((t) => quote(t)));
+  await page.route("**/api/portfolio", (route) =>
+    route.fulfill({
+      json: {
+        state_version: 0,
+        as_of: "2026-11-16T15:00:00.000Z",
+        cash_balance: 10000,
+        total_value: 10000,
+        profit: 0,
+        valuation_status: "fresh",
+        positions: [],
+      },
+    }),
+  );
   await page.goto("/");
   await expect(page.getByTestId("watchlist-row-AAPL")).toBeVisible();
   return feedRequests;
@@ -31,7 +44,7 @@ async function expectSharedParts(page: Page, feedRequests: string[]) {
     ["header-total", "Total"],
     ["header-cash", "Cash"],
   ]) {
-    await expect(page.getByTestId(id)).toHaveText("--");
+    await expect(page.getByTestId(id)).toHaveText("$10,000.00");
     await expect(page.getByTestId(id).locator("..")).toContainText(label);
   }
   expect(feedRequests).toEqual([]);
