@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  chartSwitchAnnouncement,
   focusAfterRemoval,
   messageLine,
   outcomeMessage,
   reduceList,
+  removedAnnouncement,
   removeTabIndex,
   resolveSelection,
   settle,
@@ -87,6 +89,42 @@ describe("outcomeMessage remove", () => {
 
   it("a network failure asks to check the network", () => {
     expect(view(outcomeMessage("remove", T, NETWORK))).toBe("error|remove|AAPL not removed. Check network.");
+  });
+});
+
+describe("outcomeMessage held removal", () => {
+  it("a 200 remove of a held ticker is an info message", () => {
+    expect(view(outcomeMessage("remove", T, answer(200, "removed"), true))).toBe(
+      "info|remove|AAPL removed. You still hold it.",
+    );
+  });
+
+  it("a held ticker changes no other outcome", () => {
+    expect(outcomeMessage("remove", T, answer(404), true)?.text).toBe("AAPL was already removed.");
+    expect(outcomeMessage("remove", T, answer(503), true)?.text).toBe("AAPL not removed: busy. Try again.");
+    expect(outcomeMessage("remove", T, NETWORK, true)?.text).toBe("AAPL not removed. Check network.");
+  });
+
+  it("held does not touch add outcomes", () => {
+    expect(outcomeMessage("add", T, answer(200, "added"), true)).toBeNull();
+  });
+
+  it("the held message is at most 38 characters with a 10-letter ticker", () => {
+    expect(outcomeMessage("remove", LONG, answer(200, "removed"), true)?.text.length).toBeLessThanOrEqual(38);
+  });
+});
+
+describe("announcements", () => {
+  it("a held removal says the ticker is still held", () => {
+    expect(removedAnnouncement(T, true)).toBe("AAPL removed from the watchlist. You still hold it.");
+  });
+
+  it("an unheld removal keeps the Phase 2 sentence", () => {
+    expect(removedAnnouncement(T, false)).toBe("AAPL removed from the watchlist.");
+  });
+
+  it("the chart switch names the ticker", () => {
+    expect(chartSwitchAnnouncement(T)).toBe("Chart switched to AAPL.");
   });
 });
 
@@ -247,25 +285,43 @@ describe("resolveSelection", () => {
   const list = ["AAPL", "MSFT", "TSLA"];
 
   it("keeps a selection that is still listed", () => {
-    expect(resolveSelection("MSFT", list)).toBe("MSFT");
+    expect(resolveSelection("MSFT", list, [])).toBe("MSFT");
   });
 
   it("falls back to the first listed ticker when the selection is gone", () => {
-    expect(resolveSelection("NVDA", list)).toBe("AAPL");
+    expect(resolveSelection("NVDA", list, [])).toBe("AAPL");
   });
 
   it("selects the first ticker when nothing is selected", () => {
-    expect(resolveSelection(null, list)).toBe("AAPL");
+    expect(resolveSelection(null, list, [])).toBe("AAPL");
   });
 
-  it("gives null for an empty list", () => {
-    expect(resolveSelection("AAPL", [])).toBeNull();
-    expect(resolveSelection(null, [])).toBeNull();
+  it("gives null for an empty list and no holdings", () => {
+    expect(resolveSelection("AAPL", [], [])).toBeNull();
+    expect(resolveSelection(null, [], [])).toBeNull();
   });
 
   it("a re-added ticker is not auto-selected", () => {
-    expect(resolveSelection("AAPL", ["AAPL", "MSFT", "PYPL"])).toBe("AAPL");
-    expect(resolveSelection("MSFT", ["AAPL", "PYPL"])).toBe("AAPL");
+    expect(resolveSelection("AAPL", ["AAPL", "MSFT", "PYPL"], [])).toBe("AAPL");
+    expect(resolveSelection("MSFT", ["AAPL", "PYPL"], [])).toBe("AAPL");
+  });
+
+  it("keeps a held selection that is not listed", () => {
+    expect(resolveSelection("NFLX", list, ["NFLX"])).toBe("NFLX");
+  });
+
+  it("a held ticker never falls back while the watchlist has rows", () => {
+    expect(resolveSelection("NVDA", list, ["NFLX"])).toBe("AAPL");
+  });
+
+  it("falls back to the first holding when the watchlist is empty", () => {
+    expect(resolveSelection("NVDA", [], ["MSFT", "NFLX"])).toBe("MSFT");
+    expect(resolveSelection(null, [], ["MSFT", "NFLX"])).toBe("MSFT");
+  });
+
+  it("an unlisted, unheld selection falls back to the first listed ticker, then none", () => {
+    expect(resolveSelection("NFLX", list, ["MSFT"])).toBe("AAPL");
+    expect(resolveSelection("NFLX", [], [])).toBeNull();
   });
 });
 
@@ -334,51 +390,58 @@ describe("otherTabChange", () => {
   const none = new Set<string>();
 
   it("no difference gives null", () => {
-    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL", "MSFT"], none, "AAPL")).toBeNull();
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL", "MSFT"], none, "AAPL", none)).toBeNull();
   });
 
   it("a different order alone is not a change", () => {
-    expect(otherTabChange(["AAPL", "MSFT"], ["MSFT", "AAPL"], none, "AAPL")).toBeNull();
+    expect(otherTabChange(["AAPL", "MSFT"], ["MSFT", "AAPL"], none, "AAPL", none)).toBeNull();
   });
 
   it("differences only in own tickers give null", () => {
-    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], new Set(["MSFT"]), "AAPL")).toBeNull();
-    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "AAPL")).toBeNull();
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], new Set(["MSFT"]), "AAPL", none)).toBeNull();
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "AAPL", none)).toBeNull();
   });
 
   it("an added other ticker is announced without a message", () => {
-    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], none, "AAPL")).toEqual({
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT"], none, "AAPL", none)).toEqual({
       announce: "Watchlist updated in another tab.",
       message: null,
     });
   });
 
   it("a removed unselected ticker is announced without a message", () => {
-    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "AAPL")).toEqual({
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "AAPL", none)).toEqual({
       announce: "Watchlist updated in another tab.",
       message: null,
     });
   });
 
   it("the selected ticker removed elsewhere gives the info message and its own announcement", () => {
-    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "MSFT")).toEqual({
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "MSFT", none)).toEqual({
       announce: "MSFT was removed from the watchlist in another tab.",
       message: { text: "MSFT was removed in another tab.", tone: "info", from: "sync" },
     });
   });
 
+  it("the selected ticker removed elsewhere but still held gives the plain update and no message", () => {
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], none, "MSFT", new Set(["MSFT"]))).toEqual({
+      announce: "Watchlist updated in another tab.",
+      message: null,
+    });
+  });
+
   it("the selected ticker removed by this tab is not another tab's change", () => {
-    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "MSFT")).toBeNull();
+    expect(otherTabChange(["AAPL", "MSFT"], ["AAPL"], new Set(["MSFT"]), "MSFT", none)).toBeNull();
   });
 
   it("an own change next to another tab's change is still announced for the other one", () => {
-    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT", "TSLA"], new Set(["MSFT"]), "AAPL")?.announce).toBe(
+    expect(otherTabChange(["AAPL"], ["AAPL", "MSFT", "TSLA"], new Set(["MSFT"]), "AAPL", none)?.announce).toBe(
       "Watchlist updated in another tab.",
     );
   });
 
   it("the message fits 40 characters with a 10-character ticker", () => {
-    const change = otherTabChange([LONG, "AAPL"], ["AAPL"], none, LONG);
+    const change = otherTabChange([LONG, "AAPL"], ["AAPL"], none, LONG, none);
     expect(change?.message?.text.length).toBeLessThanOrEqual(40);
   });
 });
