@@ -17,7 +17,12 @@ function error(from: Message["from"], text: string): Message {
 }
 
 /** The mutation message for an answer, or null when nothing needs saying. */
-export function outcomeMessage(action: "add" | "remove", ticker: string, outcome: Outcome): Message | null {
+export function outcomeMessage(
+  action: "add" | "remove",
+  ticker: string,
+  outcome: Outcome,
+  held = false,
+): Message | null {
   const not = action === "add" ? `${ticker} not added` : `${ticker} not removed`;
   if (outcome.kind === "network") return error(action, `${not}. Check network.`);
   const { code, status } = outcome;
@@ -25,7 +30,9 @@ export function outcomeMessage(action: "add" | "remove", ticker: string, outcome
   if (action === "add" && code === 200 && status === "unchanged") {
     return { text: `${ticker} is already on the watchlist.`, tone: "info", from: action };
   }
-  if (action === "remove" && code === 200 && status === "removed") return null;
+  if (action === "remove" && code === 200 && status === "removed") {
+    return held ? { text: `${ticker} removed. You still hold it.`, tone: "info", from: action } : null;
+  }
   if (action === "remove" && code === 404) {
     return { text: `${ticker} was already removed.`, tone: "info", from: action };
   }
@@ -33,6 +40,18 @@ export function outcomeMessage(action: "add" | "remove", ticker: string, outcome
   if (action === "add" && code === 422) return error(action, `${not}. Check the ticker.`);
   if (code === 503) return error(action, `${not}: busy. Try again.`);
   return error(action, `${not} (${code}). Try again.`);
+}
+
+/** The screen-reader sentence for a removal that the list now shows. */
+export function removedAnnouncement(ticker: string, held: boolean): string {
+  return held
+    ? `${ticker} removed from the watchlist. You still hold it.`
+    : `${ticker} removed from the watchlist.`;
+}
+
+/** The screen-reader sentence when the chart ticker changed only because the old one is neither listed nor held. */
+export function chartSwitchAnnouncement(ticker: string): string {
+  return `Chart switched to ${ticker}.`;
 }
 
 /** What the 24px line shows: the mutation message, else the stale warning, else nothing. */
@@ -70,10 +89,13 @@ export function reduceList<S extends ListState>(state: S, event: ListEvent): S {
   return { ...state, tickers: event.tickers, version: event.version, stale: false, loadFailed: false };
 }
 
-/** Keep the selection while it is listed, else the first listed ticker, else none. */
-export function resolveSelection(selected: string | null, tickers: string[]): string | null {
-  if (selected !== null && tickers.includes(selected)) return selected;
-  return tickers[0] ?? null;
+/**
+ * Keep the selection while it is listed or held, else the first listed ticker, else the first
+ * holding (ticker order), else none. A held ticker never falls back while it is the selection.
+ */
+export function resolveSelection(selected: string | null, tickers: string[], held: readonly string[]): string | null {
+  if (selected !== null && (tickers.includes(selected) || held.includes(selected))) return selected;
+  return tickers[0] ?? held[0] ?? null;
 }
 
 /**
@@ -106,17 +128,19 @@ export function shouldRefetch(applied: number | null, seen: number): boolean {
 /**
  * What a change made in another tab shows here: the difference between the displayed and the new list,
  * minus tickers this tab is itself changing. Null when nothing else differs. Order alone is not a change.
+ * A removed selected ticker that is still held keeps its chart, so it gets no "removed" message.
  */
 export function otherTabChange(
   before: string[],
   after: string[],
   own: ReadonlySet<string>,
   selected: string | null,
+  held: ReadonlySet<string>,
 ): { announce: string; message: Message | null } | null {
   const added = after.filter((ticker) => !before.includes(ticker) && !own.has(ticker));
   const removed = before.filter((ticker) => !after.includes(ticker) && !own.has(ticker));
   if (added.length === 0 && removed.length === 0) return null;
-  if (selected !== null && removed.includes(selected)) {
+  if (selected !== null && removed.includes(selected) && !held.has(selected)) {
     return {
       announce: `${selected} was removed from the watchlist in another tab.`,
       message: { text: `${selected} was removed in another tab.`, tone: "info", from: "sync" },
