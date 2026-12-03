@@ -4,9 +4,11 @@ import { keepBuffer, pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
 import {
+  chartSwitchAnnouncement,
   otherTabChange,
   outcomeMessage,
   reduceList,
+  removedAnnouncement,
   resolveSelection,
   settle,
   shouldRefetch,
@@ -126,18 +128,35 @@ async function get(): Promise<void> {
   quotesStore.set(seedQuotes(quotesStore.get(), body.items));
   const tickers = body.items.map((item) => item.ticker);
   const own = new Set([...waiting.map((entry) => entry.ticker), ...inFlight.keys()]);
-  const change = before.tickers && before.version !== null ? otherTabChange(before.tickers, tickers, own, before.selected) : null;
+  const held = heldStore.get();
+  const change =
+    before.tickers && before.version !== null
+      ? otherTabChange(before.tickers, tickers, own, before.selected, new Set(held))
+      : null;
   const settled = settleWaiting(next, body.state_version);
   if (change) {
     if (settled.announcement === next.announcement) settled.announcement = change.announce;
     if (change.message) settled.message = change.message;
   }
-  const selected = resolveSelection(settled.selected, tickers);
+  const selected = resolveSelection(settled.selected, tickers, held);
   watchlistStore.set({ ...settled, selected });
   pruneSeries(isDisplayed);
   // Ask again only while the list moves forward: a server that never reaches highestSeen must not be polled in a loop.
   const advanced = before.version === null || body.state_version > before.version;
   if (advanced && body.state_version < highestSeen) void refetch();
+}
+
+/**
+ * Re-resolve the selection after a holding change: selling the last share of an unlisted selected
+ * ticker moves the chart at once, announced because no visible message says so.
+ */
+function reconcileSelection() {
+  const { tickers, selected } = watchlistStore.get();
+  if (tickers === null) return;
+  const next = resolveSelection(selected, tickers, heldStore.get());
+  if (next === null || next === selected) return;
+  patch(selected === null ? { selected: next } : { selected: next, announcement: chartSwitchAnnouncement(next) });
+  pruneSeries(isDisplayed);
 }
 
 /**
@@ -153,8 +172,10 @@ export function startWatchlist(): () => void {
   highestSeen = 0;
   inFlight = new Map();
   watchlistStore.set({ ...INITIAL, generation: watchlistStore.get().generation + 1 });
+  const unsubscribeHeld = heldStore.subscribe(reconcileSelection);
   void get();
   return () => {
+    unsubscribeHeld();
     if (active === mount) active = null;
     clearTimeout(retryTimer);
     retryTimer = undefined;
@@ -286,7 +307,8 @@ export async function removeTicker(ticker: string): Promise<void> {
 
 /** The synchronous part after a remove answer, so the ticker stays own until its pending entry exists. */
 function afterRemove(ticker: string, sentIn: number, outcome: Outcome): void {
-  const message = outcomeMessage("remove", ticker, outcome);
+  const held = heldStore.get().includes(ticker);
+  const message = outcomeMessage("remove", ticker, outcome, held);
   if (message) patch({ message });
 
   if (outcome.kind === "network" || outcome.code === 404) {
@@ -297,6 +319,6 @@ function afterRemove(ticker: string, sentIn: number, outcome: Outcome): void {
   if (outcome.code !== 200 || outcome.status !== "removed") return;
 
   const version = outcome.version ?? 0;
-  track(sentIn, { ticker, version, announce: `${ticker} removed from the watchlist.`, reveal: null });
+  track(sentIn, { ticker, version, announce: removedAnnouncement(ticker, held), reveal: null });
   void refetch();
 }

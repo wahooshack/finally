@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { heldStore } from "./market-store";
 import {
   addTicker,
   onStateVersion,
@@ -503,6 +504,96 @@ describe("selection", () => {
     replies.POST = [{ json: { status: "added", state_version: 3 } }];
     await addTicker("AAPL");
     await flush();
+    expect(state().selected).toBe("MSFT");
+  });
+});
+
+describe("held tickers", () => {
+  afterEach(() => heldStore.set([]));
+
+  it("removing a held ticker shows the held message and announcement", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    heldStore.set(["MSFT"]);
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    await removeTicker("MSFT");
+    await flush();
+    expect(state().tickers?.join()).toBe("AAPL");
+    expect(state().message).toEqual({ text: "MSFT removed. You still hold it.", tone: "info", from: "remove" });
+    expect(state().announcement).toBe("MSFT removed from the watchlist. You still hold it.");
+  });
+
+  it("the selection stays on a held ticker that leaves the watchlist", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    heldStore.set(["MSFT"]);
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    await removeTicker("MSFT");
+    await flush();
+    expect(state().selected).toBe("MSFT");
+  });
+
+  it("a held selected ticker removed in another tab keeps the chart and shows no removed message", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    heldStore.set(["MSFT"]);
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    onStateVersion(2);
+    await flush();
+    expect(state().selected).toBe("MSFT");
+    expect(state().message).toBeNull();
+    expect(state().announcement).toBe("Watchlist updated in another tab.");
+  });
+
+  it("the chart falls back and announces it when an unlisted selected ticker stops being held", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    heldStore.set(["MSFT"]);
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    await removeTicker("MSFT");
+    await flush();
+    watchlistStore.set({ ...state(), announcement: "" });
+    heldStore.set([]);
+    expect(state().selected).toBe("AAPL");
+    expect(state().announcement).toBe("Chart switched to AAPL.");
+    expect(state().message?.text).toBe("MSFT removed. You still hold it.");
+  });
+
+  it("a holding change that keeps the selection announces nothing", async () => {
+    server.tickers = ["AAPL"];
+    await started();
+    heldStore.set(["MSFT"]);
+    expect(state().selected).toBe("AAPL");
+    expect(state().announcement).toBe("");
+  });
+
+  it("the first holding is selected silently when the watchlist is empty", async () => {
+    server.tickers = [];
+    await started();
+    expect(state().selected).toBeNull();
+    heldStore.set(["MSFT"]);
+    expect(state().selected).toBe("MSFT");
+    expect(state().announcement).toBe("");
+  });
+
+  it("the cleanup stops listening to holding changes", async () => {
+    server.tickers = ["AAPL", "MSFT"];
+    await started();
+    heldStore.set(["MSFT"]);
+    select("MSFT");
+    server.version = 2;
+    server.tickers = ["AAPL"];
+    await removeTicker("MSFT");
+    await flush();
+    stop();
+    heldStore.set([]);
     expect(state().selected).toBe("MSFT");
   });
 });
