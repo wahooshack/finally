@@ -1,5 +1,72 @@
 import { describe, expect, it } from "vitest";
-import { formatChange, formatPrice, formatSourceTime } from "./format";
+import {
+  formatChange,
+  formatPnl,
+  formatPrice,
+  formatQuantity,
+  formatSignedUsd,
+  formatSourceTime,
+  formatUsd,
+} from "./format";
+
+describe("formatUsd", () => {
+  it.each([
+    [10000, "$10,000.00"],
+    [-12.34, "-$12.34"],
+    [0, "$0.00"],
+    [999999.99, "$999,999.99"],
+    [999999.995, "$1,000,000"],
+    [1234567, "$1,234,567"],
+    [-1234567.4, "-$1,234,567"],
+  ])("formats %s as %s", (value, text) => {
+    expect(formatUsd(value)).toBe(text);
+  });
+});
+
+describe("formatSignedUsd", () => {
+  it.each([
+    [12.34, "+$12.34"],
+    [-12.34, "-$12.34"],
+    [0.004, "$0.00"],
+    [-0.004, "$0.00"],
+    [0, "$0.00"],
+    [1234567, "+$1,234,567"],
+  ])("formats %s as %s", (value, text) => {
+    expect(formatSignedUsd(value)).toBe(text);
+  });
+});
+
+describe("formatPnl", () => {
+  it.each([
+    [12.34, "+12.34"],
+    [-1234.56, "-1,234.56"],
+    [-0.004, "0.00"],
+    [0.004, "0.00"],
+    [0, "0.00"],
+  ])("formats %s as %s", (value, text) => {
+    expect(formatPnl(value)).toBe(text);
+  });
+});
+
+describe("formatQuantity", () => {
+  it.each([
+    [1, "1"],
+    [12.5, "12.5"],
+    [0.123456789, "0.12345679"],
+    [0.1 + 0.2, "0.3"],
+    [1234.5, "1,234.5"],
+    [1e-9, "<0.00000001"],
+    [1e-8, "0.00000001"],
+  ])("formats %s as %s", (value, text) => {
+    expect(formatQuantity(value)).toBe(text);
+  });
+
+  it("does not alter the number it is given", () => {
+    const value = 0.30000000000000004;
+    formatQuantity(value);
+    expect(value).toBe(0.30000000000000004);
+  });
+});
 
 describe("formatChange", () => {
   it.each([

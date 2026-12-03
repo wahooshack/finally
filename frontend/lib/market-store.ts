@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { START, type Connection } from "./connection";
-import type { FeedEvent, MarketMode, QuoteFrame, WatchlistItem } from "./types";
+import type { FeedEvent, MarketMode, Quote, QuoteFrame, WatchlistItem } from "./types";
 
 export interface Store<T> {
   get: () => T;
@@ -67,11 +67,23 @@ export function startClock(): () => void {
   return () => clearInterval(id);
 }
 
+/** The held tickers in API order, so the watchlist and portfolio syncs share one set without importing each other. */
+export const heldStore = createStore<readonly string[]>([]);
+
 /** Add REST quotes only for tickers the stream has not delivered, so a late answer never overwrites a newer quote. */
 export function seedQuotes(current: QuoteFrame, items: WatchlistItem[]): QuoteFrame {
   const seeded = { ...current };
   for (const item of items) {
     seeded[item.ticker] ??= { ...item, timestamp: null };
+  }
+  return seeded;
+}
+
+/** Add a position's quote only for a ticker missing from the frame, never over a streamed quote. */
+export function seedPositionQuotes(current: QuoteFrame, positions: { ticker: string; quote: Quote }[]): QuoteFrame {
+  const seeded = { ...current };
+  for (const { ticker, quote } of positions) {
+    seeded[ticker] ??= { ...quote, ticker, timestamp: null };
   }
   return seeded;
 }
