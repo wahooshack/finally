@@ -1,4 +1,5 @@
 import { createStore, heldStore, quotesStore, seedQuotes } from "./market-store";
+import { withOneRetry } from "./request";
 import { keepBuffer, pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
@@ -210,22 +211,8 @@ async function attempt(url: string, init: RequestInit): Promise<Outcome> {
   return { kind: "answer", code: 200, status: body.status, version: body.state_version ?? 0 };
 }
 
-/** One request ID per call; a rejected fetch or an unreadable 200 body is sent once more with the same ID. */
-async function twice(request: (id: string) => Promise<Outcome>): Promise<Outcome> {
-  const id = crypto.randomUUID();
-  try {
-    return await request(id);
-  } catch {
-    try {
-      return await request(id);
-    } catch {
-      return { kind: "network" };
-    }
-  }
-}
-
 function send(ticker: string): Promise<Outcome> {
-  return twice((id) =>
+  return withOneRetry((id) =>
     attempt(API, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -290,7 +277,7 @@ export async function removeTicker(ticker: string): Promise<void> {
   patch({ message: null, announcement: "" });
   const sentIn = watchlistStore.get().generation;
   const release = hold(ticker);
-  const outcome = await twice((id) =>
+  const outcome = await withOneRetry((id) =>
     attempt(`${API}/${encodeURIComponent(ticker)}?request_id=${id}`, { method: "DELETE" }),
   );
   afterRemove(ticker, sentIn, outcome);
