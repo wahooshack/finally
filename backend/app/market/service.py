@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from .cache import CacheSnapshot, PriceCache
 from .freshness import QuoteStatus
@@ -12,6 +13,17 @@ from .interface import FeedStatus, MarketDataSource, MarketMode
 from .quotes import sse_entry
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionQuote:
+    """One immutable quote capture for a trade: price, times, status and the clock reading used."""
+
+    price: float | None
+    quoted_at: float | None
+    fetched_at: float | None
+    status: QuoteStatus
+    now: float
 
 
 class MarketData:
@@ -111,6 +123,18 @@ class MarketData:
     def snapshot(self) -> CacheSnapshot:
         """One consistent cache view; build a whole response from it."""
         return self._cache.snapshot()
+
+    def capture_quote(self, ticker: str) -> ExecutionQuote:
+        """Capture one quote for a fill from a single snapshot; memory only, legal inside a write transaction."""
+        snap = self._cache.snapshot()
+        quote = snap.quote(ticker)
+        return ExecutionQuote(
+            price=quote.price if quote else None,
+            quoted_at=quote.quoted_at if quote else None,
+            fetched_at=quote.fetched_at if quote else None,
+            status=snap.status(ticker),
+            now=snap.now,
+        )
 
     def tickers(self, snap: CacheSnapshot) -> list[str]:
         """Sorted union of the tickers the source tracks and the ones quoted."""
