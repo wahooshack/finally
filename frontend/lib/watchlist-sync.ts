@@ -1,4 +1,4 @@
-import { createStore, quotesStore, seedQuotes } from "./market-store";
+import { createStore, heldStore, quotesStore, seedQuotes } from "./market-store";
 import { keepBuffer, pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
@@ -17,9 +17,6 @@ import {
 
 const RETRY_MS = 3000;
 const API = "/api/watchlist";
-
-/** Tickers with an open position. Phase 2 has no holdings; Phase 3 replaces this with the real set. */
-const HELD: ReadonlySet<string> = new Set();
 
 export interface WatchlistState extends ListState {
   message: Message | null;
@@ -64,7 +61,7 @@ function hold(ticker: string): () => void {
 
 /** True while the ticker is watched or held: the one rule for frame filtering and buffer pruning. */
 export function isDisplayed(ticker: string): boolean {
-  return keepBuffer(ticker, new Set(watchlistStore.get().tickers ?? []), HELD);
+  return keepBuffer(ticker, new Set(watchlistStore.get().tickers ?? []), new Set(heldStore.get()));
 }
 
 function patch(change: Partial<WatchlistState>) {

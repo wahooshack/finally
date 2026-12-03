@@ -11,27 +11,63 @@ import {
   useStore,
   useStores,
 } from "../lib/market-store";
+import { statusOf } from "../lib/live-quote";
+import { portfolioStore } from "../lib/portfolio-sync";
 import type { FeedStatus } from "../lib/types";
+import { headerCash, headerTotal } from "../lib/valuation";
 import { watchlistStore } from "../lib/watchlist-sync";
 import { CONNECTION } from "./status-words";
 import { StatusShape, type Shape } from "./StatusShape";
 
-interface SlotProps {
+interface MoneyProps {
   label: string;
   testId: string;
-  hint: string;
+  text: string;
+  hidden: string;
 }
 
-/** A labelled header value that stays "--" until the portfolio API exists (D-03). */
-function Slot({ label, testId, hint }: SlotProps) {
+/** A label and its amount as adjacent real text; a blank amount is `--` plus a spoken reason, never an aria-label. */
+function Money({ label, testId, text, hidden }: MoneyProps) {
   return (
     <div className="flex items-baseline gap-1 whitespace-nowrap">
       <span className="text-xs text-muted">{label}</span>
-      <span data-testid={testId} aria-label={hint} className="text-sm font-semibold leading-[1.2]">
-        --
+      <span data-testid={testId} title={hidden || undefined} className="text-sm font-semibold leading-[1.2]">
+        {hidden ? (
+          <>
+            <span aria-hidden="true" className="text-muted">
+              {text}
+            </span>
+            <span className="sr-only">{hidden}</span>
+          </>
+        ) : (
+          text
+        )}
       </span>
     </div>
   );
+}
+
+/** Cash plus quantity times the live price of every holding, each judged by its effective status. */
+function currentTotal() {
+  const { cash, positions } = portfolioStore.get();
+  return headerTotal(cash, positions, (ticker) => ({
+    price: quotesStore.get()[ticker]?.price ?? null,
+    status: statusOf(ticker),
+  }));
+}
+
+const TOTAL_STORES = [portfolioStore, quotesStore, clockStore];
+
+function TotalSlot() {
+  const text = useStores(TOTAL_STORES, () => currentTotal().text);
+  const hidden = useStores(TOTAL_STORES, () => currentTotal().hidden);
+  return <Money label="Total" testId="header-total" text={text} hidden={hidden} />;
+}
+
+function CashSlot() {
+  const text = useStore(portfolioStore, (s) => headerCash(s.cash).text);
+  const hidden = useStore(portfolioStore, (s) => headerCash(s.cash).hidden);
+  return <Money label="Cash" testId="header-cash" text={text} hidden={hidden} />;
 }
 
 function Divider() {
@@ -126,8 +162,8 @@ export function Header() {
       <div className="text-xl font-semibold leading-[1.2] whitespace-nowrap">
         Fin<span className="text-accent">Ally</span>
       </div>
-      <Slot label="Total" testId="header-total" hint="Total value not available yet" />
-      <Slot label="Cash" testId="header-cash" hint="Cash not available yet" />
+      <TotalSlot />
+      <CashSlot />
       <div className="flex-1" />
       <Divider />
       <ConnectionSegment />

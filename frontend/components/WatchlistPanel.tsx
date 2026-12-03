@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../lib/market-store";
+import { startPortfolio } from "../lib/portfolio-sync";
 import { connectStream } from "../lib/stream-client";
 import { focusAfterRemoval, removeTabIndex } from "../lib/watchlist-state";
 import { removeTicker, startWatchlist, watchlistStore } from "../lib/watchlist-sync";
@@ -44,9 +45,11 @@ export function WatchlistPanel() {
 
   useEffect(() => {
     const stopList = startWatchlist();
+    const stopPortfolio = startPortfolio();
     const stopStream = connectStream();
     return () => {
       stopList();
+      stopPortfolio();
       stopStream();
     };
   }, []);
