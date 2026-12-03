@@ -62,21 +62,13 @@ def run_mutation(
         con.close()
 
 
-def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple[str, int]:
-    """Insert the ticker and bump state_version; an already listed ticker changes nothing.
+def insert_watch_row(con: sqlite3.Connection, ticker: str, now_ms: int) -> None:
+    """Insert a watchlist row without touching state_version; the caller bumps it once.
 
     The request time is taken before the lock wait, so without a guard an add that waited
     would sort before one that committed first. added_at is therefore never below the latest
     row plus one millisecond, which also covers a clock that steps back.
     """
-    listed = con.execute(
-        "SELECT 1 FROM watchlist WHERE user_id = 'default' AND ticker = ?", (ticker,)
-    ).fetchone()
-    if listed is not None:
-        (version,) = con.execute(
-            "SELECT state_version FROM users_profile WHERE user_id = 'default'"
-        ).fetchone()
-        return "unchanged", version
     (latest,) = con.execute(
         "SELECT MAX(added_at) FROM watchlist WHERE user_id = 'default'"
     ).fetchone()
@@ -85,6 +77,19 @@ def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple
         "INSERT INTO watchlist (user_id, ticker, added_at) VALUES ('default', ?, ?)",
         (ticker, iso_from_ms(added_ms)),
     )
+
+
+def add_to_watchlist(con: sqlite3.Connection, ticker: str, now_ms: int) -> tuple[str, int]:
+    """Insert the ticker and bump state_version; an already listed ticker changes nothing."""
+    listed = con.execute(
+        "SELECT 1 FROM watchlist WHERE user_id = 'default' AND ticker = ?", (ticker,)
+    ).fetchone()
+    if listed is not None:
+        (version,) = con.execute(
+            "SELECT state_version FROM users_profile WHERE user_id = 'default'"
+        ).fetchone()
+        return "unchanged", version
+    insert_watch_row(con, ticker, now_ms)
     (version,) = con.execute(
         "UPDATE users_profile SET state_version = state_version + 1 "
         "WHERE user_id = 'default' RETURNING state_version"
