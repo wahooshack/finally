@@ -109,7 +109,7 @@ export function PositionsPanel() {
           >
             <colgroup>
               <col className="w-16" />
-              <col />
+              <col className="w-[88px]" />
               <col />
               <col />
               <col className="w-16" />
