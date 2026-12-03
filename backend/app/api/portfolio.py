@@ -1,4 +1,4 @@
-"""Portfolio routes: the trade."""
+"""Portfolio routes: the read and the trade."""
 
 from __future__ import annotations
 
@@ -12,9 +12,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat
 
 from app.api.fields import Ticker
+from app.db.core import read_portfolio
 from app.db.mutations import run_mutation
+from app.market.clock import iso_ms
 from app.market.service import MarketData
 from app.portfolio.trading import Rejected, apply_trade
+from app.portfolio.valuation import value_portfolio
 
 
 class TradeRequest(BaseModel):
@@ -31,6 +34,17 @@ class TradeRequest(BaseModel):
 def create_portfolio_router(market: MarketData, db_path: Path) -> APIRouter:
     """Create the portfolio router bound to the market and database path."""
     router = APIRouter(prefix="/api", tags=["portfolio"])
+
+    @router.get("/portfolio")
+    def get_portfolio() -> dict:
+        """Cash, positions and valuation against one quote snapshot taken after the read."""
+        version, cash, rows = read_portfolio(db_path)
+        snap = market.snapshot()
+        return {
+            "state_version": version,
+            "as_of": iso_ms(snap.now),
+            **value_portfolio(cash, rows, snap),
+        }
 
     @router.post("/portfolio/trade")
     async def trade(body: TradeRequest) -> JSONResponse:
