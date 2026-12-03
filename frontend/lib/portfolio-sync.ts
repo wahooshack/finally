@@ -196,6 +196,16 @@ export async function executeTrade(
   return outcome.kind === "answer" && outcome.code === 200 ? "ok" : "failed";
 }
 
+/**
+ * Close a position: sells the quantity of the last applied portfolio exactly as the API sent it, so the
+ * server sees an exact full liquidation. The formatted text is never used.
+ */
+export async function sellAll(ticker: string): Promise<"ok" | "failed"> {
+  const holding = portfolioStore.get().positions?.find((position) => position.ticker === ticker);
+  if (!holding) return "failed";
+  return executeTrade(ticker, "sell", holding.quantity, ticker);
+}
+
 /** Validate the typed text, then send. Invalid input shows its message and sends nothing. */
 export async function submitTrade(
   rawTicker: string,

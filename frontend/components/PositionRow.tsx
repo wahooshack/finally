@@ -3,7 +3,8 @@
 import { formatAge } from "../lib/age";
 import { formatChange, formatPnl, formatPrice, formatQuantity } from "../lib/format";
 import { statusOf } from "../lib/live-quote";
-import { clockStore, quotesStore, useStores } from "../lib/market-store";
+import { clockStore, quotesStore, useStore, useStores } from "../lib/market-store";
+import { sellAll, tradeStore } from "../lib/portfolio-sync";
 import { toMillis } from "../lib/quote-status";
 import type { Holding } from "../lib/types";
 import { rowValues, type RowValues } from "../lib/valuation";
@@ -60,7 +61,7 @@ function StatusLine({ holding, status }: { holding: Holding; status: string }) {
   return (
     <tr className="bg-panel">
       <td
-        colSpan={4}
+        colSpan={5}
         data-testid={`position-status-${ticker}`}
         data-status={status}
         className={`box-border h-6 p-0 px-1 text-xs leading-5 ${SHADOW}`}
@@ -81,6 +82,31 @@ function StatusLine({ holding, status }: { holding: Holding; status: string }) {
   );
 }
 
+const SELL_ALL = "focus-inset h-8 w-16 rounded-sm border border-line bg-raised text-xs font-semibold ";
+
+/** Closes the holding at once; paused while any trade is pending or the quote is not fresh. */
+function SellAllButton({ ticker, status }: { ticker: string; status: string }) {
+  const pending = useStore(tradeStore, (s) => s.pending);
+  const pressed = useStore(tradeStore, (s) => s.pressed === ticker);
+  const blocked = pending || status !== "fresh";
+  const label = pending && pressed ? "Selling" : "Sell all";
+  return (
+    <button
+      type="button"
+      data-testid={`position-sell-all-${ticker}`}
+      aria-label={`${label} ${ticker}`}
+      aria-disabled={blocked}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!blocked) void sellAll(ticker);
+      }}
+      className={SELL_ALL + (blocked ? "text-muted" : "text-text hover:bg-line")}
+    >
+      {label}
+    </button>
+  );
+}
+
 /** One 40px holding: two stacked lines per cell, each value reads its own quote so a tick re-renders only what changed. */
 export function PositionRow({ holding, selected }: { holding: Holding; selected: boolean }) {
   const { ticker, quantity } = holding;
@@ -94,6 +120,7 @@ export function PositionRow({ holding, selected }: { holding: Holding; selected:
     <>
       <tr
         data-testid={`position-row-${ticker}`}
+        data-ticker={ticker}
         data-selected={selected ? "true" : undefined}
         data-status={status}
         onClick={() => select(ticker)}
@@ -132,6 +159,9 @@ export function PositionRow({ holding, selected }: { holding: Holding; selected:
         <td className={`${CELL} ${SHADOW} text-right`}>
           <SignedLine testId={`position-pnl-${ticker}`} label="Unrealized P&L" text={pnl} status={status} />
           <SignedLine testId={`position-pnl-pct-${ticker}`} label="P&L percent" text={percent} status={status} />
+        </td>
+        <td className={`${CELL} ${SHADOW} text-center`}>
+          <SellAllButton ticker={ticker} status={status} />
         </td>
       </tr>
       {status !== "fresh" && <StatusLine holding={holding} status={status} />}

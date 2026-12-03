@@ -74,6 +74,14 @@ describe("reducePortfolio response", () => {
   });
 });
 
+describe("Sell all quantity", () => {
+  it("survives JSON exactly, so the posted number is the stored double", () => {
+    const sent = JSON.parse(JSON.stringify({ quantity: 0.1 + 0.2 })).quantity;
+    expect(sent).toBe(0.30000000000000004);
+    expect(sent).not.toBe(0.3);
+  });
+});
+
 describe("reducePortfolio failure", () => {
   it("sets loadFailed before the first load", () => {
     const next = reducePortfolio(EMPTY, { type: "failure", generation: 0 });

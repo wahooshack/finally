@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect, useRef, type FocusEvent } from "react";
 import { formatSignedUsd } from "../lib/format";
 import { statusOf } from "../lib/live-quote";
 import { clockStore, quotesStore, useStore, useStores } from "../lib/market-store";
 import { portfolioStore } from "../lib/portfolio-sync";
 import { valuePortfolio } from "../lib/valuation";
+import { focusAfterRemoval } from "../lib/watchlist-state";
 import { watchlistStore } from "../lib/watchlist-sync";
 import { Panel } from "./Panel";
 import { PositionRow } from "./PositionRow";
@@ -14,6 +16,11 @@ import { QUOTE_SHAPE, QUOTE_SHAPE_COLOR, QUOTE_WORD } from "./status-words";
 const LINE = "flex flex-1 items-center justify-center p-4 text-xs text-muted";
 const HEAD = "sticky top-0 z-10 box-border h-6 bg-panel p-0 px-1 text-xs leading-5 font-normal text-muted shadow-[inset_0_-1px_0_var(--color-line-subtle)]";
 const STORES = [portfolioStore, quotesStore, clockStore];
+
+/** The ticker of the position row that contains this element, or null outside the rows. */
+function rowTicker(target: EventTarget): string | null {
+  return (target as Element).closest?.("tr[data-ticker]")?.getAttribute("data-ticker") ?? null;
+}
 
 /** The portfolio valued against the live quotes, or null before the first portfolio response. */
 function valued() {
@@ -59,6 +66,29 @@ export function PositionsPanel() {
   const version = useStore(portfolioStore, (s) => s.version);
   const stale = useStore(portfolioStore, (s) => s.stale);
   const selected = useStore(watchlistStore, (s) => s.selected);
+  const focused = useRef<string | null>(null);
+  const shown = useRef<string[] | null>(null);
+
+  /** Focus that moves to another element updates the remembered row; one lost to a removal stays. */
+  function onBlur(event: FocusEvent<HTMLElement>) {
+    if (event.relatedTarget) focused.current = rowTicker(event.relatedTarget);
+  }
+
+  /** Browsers do not reliably fire blur for a removed element, so the remembered row is the signal. */
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = positions?.map((holding) => holding.ticker) ?? null;
+    if (!before || !shown.current) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const { move, target } = focusAfterRemoval(before, shown.current, focused.current);
+    if (!move) return;
+    const next = target
+      ? document.querySelector<HTMLElement>(`[data-testid="position-select-${target}"]`)
+      : document.querySelector<HTMLElement>('[data-testid="trade-ticker"]');
+    next?.focus();
+    focused.current = target;
+  }, [positions]);
 
   return (
     <Panel title="Positions" id="positions" className="col-span-2 full:col-span-1" actions={<Summary />}>
@@ -82,6 +112,7 @@ export function PositionsPanel() {
               <col />
               <col />
               <col />
+              <col className="w-16" />
             </colgroup>
             <thead>
               <tr>
@@ -97,9 +128,12 @@ export function PositionsPanel() {
                 <th scope="col" title="Unrealized P&L over P&L percent" className={`${HEAD} text-right`}>
                   P&amp;L
                 </th>
+                <th scope="col" className={HEAD}>
+                  <span className="sr-only">Action</span>
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody onFocus={(event) => (focused.current = rowTicker(event.target))} onBlur={onBlur}>
               {positions.map((holding) => (
                 <PositionRow key={holding.ticker} holding={holding} selected={holding.ticker === selected} />
               ))}
