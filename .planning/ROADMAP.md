@@ -146,7 +146,7 @@ Plans:
   3. A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code
   4. User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says
   5. When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled
-**Plans**: 5/10 plans executed
+**Plans**: 7/10 plans executed
 
 Plans:
 **Wave 1**
@@ -161,8 +161,8 @@ Plans:
 - [x] 03-04-PLAN.md — Frontend valuation, portfolio store wiring, live Total and Cash in the header
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-05-PLAN.md — Positions panel: live rows, Profit, stale and unavailable labels, restart refetch
-- [ ] 03-06-PLAN.md — Trade bar complete: validation, pending, same-ID resend, outcomes, paused state
+- [x] 03-05-PLAN.md — Positions panel: live rows, Profit, stale and unavailable labels, restart refetch
+- [x] 03-06-PLAN.md — Trade bar complete: validation, pending, same-ID resend, outcomes, paused state
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 03-07-PLAN.md — Held tickers: removal keeps chart and stream, re-buy re-adds, selection fallback
@@ -272,7 +272,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
 | 2. Interactive Terminal | 12/12 | Complete    | 2026-12-01 |
-| 3. Trading | 5/10 | In Progress | - |
+| 3. Trading | 7/10 | In Progress | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
 | 6. AI Durability | 0/TBD | Not started | - |
