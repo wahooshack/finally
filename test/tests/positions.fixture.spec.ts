@@ -116,3 +116,116 @@ test("a partial sell keeps the row in place with the smaller quantity", async ({
     "position-row-AAPL",
   );
 });
+
+/** Buys each quantity of each ticker through the API so the page starts with holdings. */
+async function hold(request: APIRequestContext, tickers: Record<string, number[]>) {
+  for (const [ticker, quantities] of Object.entries(tickers)) {
+    for (const quantity of quantities) {
+      const response = await request.post("/api/portfolio/trade", {
+        data: { request_id: crypto.randomUUID(), ticker, side: "buy", quantity },
+      });
+      expect(response.status()).toBe(200);
+    }
+  }
+}
+
+/** Loads the page, publishes fresh quotes, buys, reloads and publishes again so the rows are fresh. */
+async function openHolding(
+  page: Page,
+  request: APIRequestContext,
+  prices: Record<string, number>,
+  quantities: Record<string, number[]>,
+) {
+  await page.goto("/");
+  await expect(id(page, "connection-status")).toHaveText("Connected", { timeout: 15000 });
+  for (const [ticker, price] of Object.entries(prices)) await publish(request, ticker, price);
+  await hold(request, quantities);
+  await page.reload();
+  await expect(id(page, "connection-status")).toHaveText("Connected", { timeout: 15000 });
+  for (const [ticker, price] of Object.entries(prices)) await publish(request, ticker, price);
+  for (const ticker of Object.keys(prices)) {
+    await expect(id(page, `position-row-${ticker}`)).toHaveAttribute("data-status", "fresh", { timeout: 10000 });
+  }
+}
+
+test("Sell all after buying 0.1 and 0.2 closes the position exactly", async ({ page, request }) => {
+  await openHolding(page, request, { AAPL: 190.5 }, { AAPL: [0.1, 0.2] });
+
+  const button = id(page, "position-sell-all-AAPL");
+  await expect(button).toHaveText("Sell all");
+  await expect(button).toHaveAccessibleName("Sell all AAPL");
+  await button.click();
+
+  await expect(id(page, "trade-message")).toHaveText("Sold 0.3 AAPL at 190.50. Position closed.");
+  await expect(id(page, "positions-empty")).toBeVisible();
+  const portfolio = await (await request.get("/api/portfolio")).json();
+  expect(portfolio.positions).toEqual([]);
+});
+
+test("a pending Sell all reads Selling, pauses every trade control and hands focus to the next row", async ({
+  page,
+  request,
+}) => {
+  await openHolding(page, request, { AAPL: 190.5, MSFT: 400 }, { AAPL: [1], MSFT: [1] });
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/portfolio/trade", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await id(page, "position-sell-all-AAPL").focus();
+  await page.keyboard.press("Enter");
+  const pressed = id(page, "position-sell-all-AAPL");
+  await expect(pressed).toHaveText("Selling");
+  await expect(pressed).toHaveAttribute("aria-disabled", "true");
+  await expect(id(page, "position-sell-all-MSFT")).toHaveAttribute("aria-disabled", "true");
+  await expect(id(page, "trade-buy")).toHaveAttribute("aria-disabled", "true");
+  await expect(id(page, "trade-sell")).toHaveAttribute("aria-disabled", "true");
+  await expect(id(page, "trade-message")).toHaveText("Selling AAPL");
+
+  release();
+  await expect(id(page, "position-row-AAPL")).toHaveCount(0);
+  await expect(id(page, "position-select-MSFT")).toBeFocused();
+
+  await id(page, "position-sell-all-MSFT").focus();
+  await page.keyboard.press("Enter");
+  await expect(id(page, "positions-empty")).toBeVisible();
+  await expect(id(page, "trade-ticker")).toBeFocused();
+});
+
+test("Sell all is paused for a stale holding: it keeps focus and sends nothing", async ({ page, request }) => {
+  await openHolding(page, request, { AAPL: 190.5 }, { AAPL: [1] });
+
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/portfolio/trade")) sent.push(r.url());
+  });
+  const button = id(page, "position-sell-all-AAPL");
+  await button.focus();
+  await control(request, "clock", { advance: 61 });
+  await expect(id(page, "position-row-AAPL")).toHaveAttribute("data-status", "stale", { timeout: 5000 });
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await expect(id(page, "position-status-AAPL")).toBeVisible();
+  await expect(button).toBeFocused();
+  await button.evaluate((el) => (el as HTMLElement).click());
+  await page.waitForTimeout(300);
+  expect(sent).toEqual([]);
+});
+
+test("a busy answer to Sell all shows its message, keeps the row and the focus", async ({ page, request }) => {
+  await openHolding(page, request, { AAPL: 190.5 }, { AAPL: [1] });
+
+  await page.route("**/api/portfolio/trade", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"busy"}' }),
+  );
+  const button = id(page, "position-sell-all-AAPL");
+  await button.focus();
+  await page.keyboard.press("Enter");
+
+  await expect(id(page, "trade-message")).toHaveText("Trade not placed: busy. Try again.");
+  await expect(id(page, "position-row-AAPL")).toBeVisible();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute("aria-disabled", "false");
+});
