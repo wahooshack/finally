@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 
 const local = process.env.E2E_LOCAL === "1";
 const fixture = process.env.E2E_FIXTURE === "1";
-const port = fixture ? 8011 : 8010;
+const port = Number(process.env.E2E_PORT) || (fixture ? 8011 : 8010);
 const baseURL = local ? `http://localhost:${port}` : "http://localhost:8000";
 const FIXTURE_SPECS = "**/*.fixture.spec.ts";
 

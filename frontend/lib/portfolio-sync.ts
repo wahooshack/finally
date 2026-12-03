@@ -1,6 +1,16 @@
 import { createStore, heldStore, quotesStore, seedPositionQuotes } from "./market-store";
 import { heldTickers, reducePortfolio, type PortfolioState } from "./portfolio-state";
+import { withOneRetry } from "./request";
 import { pruneSeries } from "./series";
+import { normalizeTicker } from "./ticker";
+import {
+  inputMessage,
+  parseQuantity,
+  pendingMessage,
+  refetchAfter,
+  tradeOutcomeMessage,
+  type TradeMessage,
+} from "./trade";
 import type { PortfolioResponse, TradeResponse, TradeSide } from "./types";
 import { shouldRefetch } from "./watchlist-state";
 import { isDisplayed, refetch as refetchWatchlist } from "./watchlist-sync";
@@ -106,6 +116,7 @@ export async function refetchPortfolio(): Promise<void> {
 export function restartPortfolio(): void {
   clearTimeout(retryTimer);
   retryTimer = undefined;
+  clearTradeMessage();
   portfolioStore.set(reducePortfolio(portfolioStore.get(), { type: "restart" }));
   void get();
 }
@@ -117,11 +128,6 @@ export function onPortfolioVersion(seen: number): void {
 
 export type TradeAnswer = { kind: "answer"; code: number; body: TradeResponse | { detail: string } | null };
 export type TradeOutcome = TradeAnswer | { kind: "network" };
-
-/** A 4xx or a 503 changed nothing; a 200 or any other 5xx may have committed. */
-function changedNothing(code: number): boolean {
-  return (code >= 400 && code < 500) || code === 503;
-}
 
 function reload() {
   void refetchPortfolio();
@@ -142,23 +148,67 @@ async function attempt(requestId: string, ticker: string, side: TradeSide, quant
 }
 
 /**
- * One attempt at a trade. A rejected fetch or an unreadable 200 body rejects the promise, so the
- * same-ID resend added later sees every network failure before an outcome is shown. The portfolio and
- * the watchlist reload after every answer that may have committed and after a network failure.
+ * One plain attempt at a trade. A rejected fetch or an unreadable 200 body rejects the promise, so
+ * withOneRetry resends it once with the same ID before any outcome is shown.
  */
-export async function placeTrade(
+export function placeTrade(
   ticker: string,
   side: TradeSide,
   quantity: number,
   requestId: string = crypto.randomUUID(),
 ): Promise<TradeAnswer> {
-  let answer: TradeAnswer;
-  try {
-    answer = await attempt(requestId, ticker, side, quantity);
-  } catch (error) {
-    reload();
-    throw error;
+  return attempt(requestId, ticker, side, quantity);
+}
+
+export interface TradeState {
+  pending: boolean;
+  /** The control that started the pending trade (a Sell all row), or null for the bar */
+  pressed: string | null;
+  message: TradeMessage | null;
+}
+
+const IDLE: TradeState = { pending: false, pressed: null, message: null };
+
+/** The trade bar state: whether a trade is in flight, which control sent it, and the one message. */
+export const tradeStore = createStore<TradeState>(IDLE);
+
+/** Drop the trade message, for the next keystroke. */
+export function clearTradeMessage(): void {
+  const state = tradeStore.get();
+  if (state.message && !state.pending) tradeStore.set({ ...state, message: null });
+}
+
+/**
+ * Send one trade with one request ID. A second call while one is pending does nothing. The portfolio
+ * and the watchlist reload once, after the resend, when the trade may have committed.
+ */
+export async function executeTrade(
+  ticker: string,
+  side: TradeSide,
+  quantity: number,
+  pressed: string | null,
+): Promise<"ok" | "failed"> {
+  if (tradeStore.get().pending) return "failed";
+  tradeStore.set({ pending: true, pressed, message: pendingMessage(side, ticker) });
+  const outcome: TradeOutcome = await withOneRetry((id) => placeTrade(ticker, side, quantity, id));
+  tradeStore.set({ pending: false, pressed: null, message: tradeOutcomeMessage(side, ticker, outcome) });
+  if (refetchAfter(outcome)) reload();
+  return outcome.kind === "answer" && outcome.code === 200 ? "ok" : "failed";
+}
+
+/** Validate the typed text, then send. Invalid input shows its message and sends nothing. */
+export async function submitTrade(
+  rawTicker: string,
+  side: TradeSide,
+  quantityText: string,
+): Promise<"ok" | "invalid" | "failed"> {
+  if (tradeStore.get().pending) return "failed";
+  const problem = inputMessage(rawTicker, quantityText);
+  if (problem) {
+    tradeStore.set({ ...IDLE, message: problem });
+    return "invalid";
   }
-  if (!changedNothing(answer.code)) reload();
-  return answer;
+  const parsed = parseQuantity(quantityText) as { value: number };
+  tradeStore.set(IDLE);
+  return executeTrade(normalizeTicker(rawTicker), side, parsed.value, null);
 }

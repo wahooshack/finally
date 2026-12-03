@@ -76,3 +76,136 @@ test("Enter in the quantity field sends no trade", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(trades).toEqual([]);
 });
+
+const message = (page: Page) => page.getByTestId("trade-message");
+const buy = (page: Page) => page.getByTestId("trade-buy");
+
+/** Counts the browser's trade requests; `ids` holds each request_id in order. */
+function watchTrades(page: Page) {
+  const ids: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/portfolio/trade")) ids.push(r.postDataJSON().request_id);
+  });
+  return ids;
+}
+
+test.describe("validation", () => {
+  const cases = [
+    { name: "an empty ticker", ticker: "", quantity: "1", text: "Enter a ticker.", field: "trade-ticker" },
+    { name: "an empty quantity", ticker: "PYPL", quantity: "", text: "Enter a quantity.", field: "trade-quantity" },
+    {
+      name: "an exponent",
+      ticker: "PYPL",
+      quantity: "1e5",
+      text: "Quantity must be a number above 0.",
+      field: "trade-quantity",
+    },
+    {
+      name: "a quantity above the cap",
+      ticker: "PYPL",
+      quantity: "2000000000000",
+      text: "Quantity is at most 1,000,000,000,000.",
+      field: "trade-quantity",
+    },
+  ];
+  for (const { name, ticker, quantity, text, field } of cases) {
+    test(`${name} shows its message and sends nothing`, async ({ page }) => {
+      const sent = watchTrades(page);
+      await page.goto("/");
+      await page.getByTestId("trade-ticker").fill(ticker);
+      await page.getByTestId("trade-quantity").fill(quantity);
+      await buy(page).click();
+      await expect(message(page)).toHaveText(text);
+      await expect(message(page)).toHaveAttribute("data-tone", "error");
+      await expect(page.getByTestId(field)).toHaveAttribute("aria-invalid", "true");
+      await page.waitForTimeout(300);
+      expect(sent).toEqual([]);
+    });
+  }
+});
+
+test("a pending trade disables every control, shows Buying and sends nothing more", async ({ page, request }) => {
+  await openWithQuote(page, request);
+  const sent = watchTrades(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/portfolio/trade", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await page.getByTestId("trade-ticker").fill("AAPL");
+  await page.getByTestId("trade-quantity").fill("1");
+  await buy(page).click();
+
+  await expect(message(page)).toHaveText("Buying AAPL");
+  await expect(message(page)).toHaveAttribute("data-tone", "pending");
+  for (const side of ["buy", "sell"]) {
+    await expect(page.getByTestId(`trade-${side}`)).toHaveAttribute("aria-disabled", "true");
+  }
+  await expect(page.getByTestId("trade-ticker")).toHaveJSProperty("readOnly", true);
+  await expect(page.getByTestId("trade-quantity")).toHaveJSProperty("readOnly", true);
+  await expect(page.getByRole("group", { name: "Trade" })).toHaveAttribute("aria-busy", "true");
+
+  await buy(page).evaluate((el) => el.click());
+  await page.waitForTimeout(300);
+  expect(sent).toHaveLength(1);
+
+  release();
+  await expect(message(page)).toHaveText("Bought 1 AAPL at 190.50.");
+  await expect(page.getByTestId("trade-quantity")).toHaveValue("");
+  await expect(page.getByTestId("trade-ticker")).toHaveValue("AAPL");
+  await expect(buy(page)).toBeFocused();
+});
+
+test("a response lost after the commit is resent with the same ID and fills once", async ({ page, request }) => {
+  await openWithQuote(page, request);
+  const seen: string[] = [];
+  await page.route("**/api/portfolio/trade", async (route) => {
+    const body = route.request().postDataJSON();
+    seen.push(body.request_id);
+    if (seen.length > 1) return route.continue();
+    const replay = await request.post("/api/portfolio/trade", { data: body });
+    expect(replay.status()).toBe(200);
+    await route.abort();
+  });
+
+  await trade(page, "AAPL", "1", "buy");
+  await expect(message(page)).toHaveText("Bought 1 AAPL at 190.50.");
+  expect(seen).toHaveLength(2);
+  expect(seen[1]).toBe(seen[0]);
+
+  const portfolio = await (await request.get("/api/portfolio")).json();
+  expect(portfolio.positions).toHaveLength(1);
+  expect(portfolio.positions[0]).toMatchObject({ ticker: "AAPL", quantity: 1 });
+});
+
+test("a stale quote pauses trading with its age", async ({ page, request }) => {
+  await openWithQuote(page, request);
+  const sent = watchTrades(page);
+  await control(request, "clock", { advance: 61 });
+
+  await page.getByTestId("trade-ticker").fill("AAPL");
+  await expect(buy(page)).toHaveAttribute("aria-disabled", "true", { timeout: 5000 });
+  await expect(message(page)).toHaveText(/^AAPL quote is stale, \d+[smhd] old\. Trading paused\.$/);
+  await expect(message(page)).toHaveAttribute("data-tone", "info");
+  await page.getByTestId("trade-quantity").fill("1");
+  await buy(page).evaluate((el) => el.click());
+  await page.waitForTimeout(300);
+  expect(sent).toEqual([]);
+});
+
+test("a watched ticker with no quote pauses trading", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("trade-ticker").fill("MSFT");
+  await expect(message(page)).toHaveText("No MSFT quote yet. Trading paused.");
+  await expect(buy(page)).toHaveAttribute("aria-disabled", "true");
+});
+
+test("an untracked ticker stays enabled and gets the server's reason", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("trade-ticker").fill("PYPL");
+  await expect(buy(page)).toHaveAttribute("aria-disabled", "false");
+  await trade(page, "PYPL", "1", "buy");
+  await expect(message(page)).toHaveText("PYPL is not on the watchlist. Add it and wait for a quote.");
+});
