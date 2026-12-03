@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import uuid
 from dataclasses import dataclass
 
+from app.db.mutations import insert_watch_row
 from app.market.clock import iso_ms
 from app.market.service import ExecutionQuote
 
@@ -72,6 +74,30 @@ def _check(
     return held, avg_cost, cash
 
 
+def _fill(
+    side: str, held: float, avg_cost: float, cash: float, quantity: float, price: float
+) -> tuple[float, float, float, float] | Rejected:
+    """New (quantity, avg_cost, cash, total) for a fill, or a rejection when a value would not change.
+
+    A zero new quantity means exact liquidation. Comparisons are exact: no tolerance
+    ever grants buying power or shares, and nothing is rounded.
+    """
+    total = quantity * price
+    if side == "buy":
+        new_quantity = held + quantity
+        new_avg = (held * avg_cost + total) / new_quantity
+        new_cash = cash - total
+    else:
+        new_quantity = 0.0 if quantity == held else held - quantity
+        new_avg = avg_cost
+        new_cash = cash + total
+    values = (total, new_quantity, new_avg, new_cash)
+    unchanged = new_cash == cash or (new_quantity == held and quantity != held)
+    if not all(math.isfinite(v) for v in values) or unchanged or (new_quantity > 0 and new_avg <= 0):
+        return Rejected("invalid_quantity", "Quantity too small to change the balance. Increase it.")
+    return new_quantity, new_avg, new_cash, total
+
+
 def apply_trade(
     con: sqlite3.Connection,
     quote: ExecutionQuote,
@@ -87,12 +113,16 @@ def apply_trade(
         return checked
     held, avg_cost, cash = checked
     price = quote.price
-    total = quantity * price
+    filled = _fill(side, held, avg_cost, cash, quantity, price)
+    if isinstance(filled, Rejected):
+        return filled
+    new_quantity, new_avg, cash, total = filled
     stamp = iso_ms(quote.now)
-    if side == "buy":
-        new_quantity = held + quantity
-        new_avg = (held * avg_cost + total) / new_quantity
-        cash -= total
+    watchlist_added = False
+    if new_quantity == 0.0:
+        con.execute("DELETE FROM positions WHERE user_id = 'default' AND ticker = ?", (ticker,))
+        position = None
+    else:
         con.execute(
             "INSERT INTO positions (user_id, ticker, quantity, avg_cost, updated_at) "
             "VALUES ('default', ?, ?, ?, ?) ON CONFLICT (user_id, ticker) DO UPDATE SET "
@@ -100,18 +130,13 @@ def apply_trade(
             (ticker, new_quantity, new_avg, stamp),
         )
         position = {"ticker": ticker, "quantity": new_quantity, "avg_cost": new_avg}
-    else:
-        cash += total
-        if quantity == held:
-            con.execute("DELETE FROM positions WHERE user_id = 'default' AND ticker = ?", (ticker,))
-            position = None
-        else:
-            new_quantity = held - quantity
-            con.execute(
-                "UPDATE positions SET quantity = ?, updated_at = ? WHERE user_id = 'default' AND ticker = ?",
-                (new_quantity, stamp, ticker),
-            )
-            position = {"ticker": ticker, "quantity": new_quantity, "avg_cost": avg_cost}
+    if side == "buy":
+        listed = con.execute(
+            "SELECT 1 FROM watchlist WHERE user_id = 'default' AND ticker = ?", (ticker,)
+        ).fetchone()
+        if listed is None:
+            insert_watch_row(con, ticker, int(quote.now * 1000))
+            watchlist_added = True
     con.execute("UPDATE users_profile SET cash_balance = ? WHERE user_id = 'default'", (cash,))
     trade = {
         "id": str(uuid.uuid4()),
@@ -134,4 +159,4 @@ def apply_trade(
         "UPDATE users_profile SET state_version = state_version + 1 "
         "WHERE user_id = 'default' RETURNING state_version"
     ).fetchone()
-    return Executed(trade, cash, position, False, version)
+    return Executed(trade, cash, position, watchlist_added, version)
