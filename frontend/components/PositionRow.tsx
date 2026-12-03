@@ -13,6 +13,8 @@ import { StatusShape } from "./StatusShape";
 
 const STORES = [quotesStore, clockStore];
 const CELL = "box-border h-10 p-0 px-1 align-middle";
+/** The Action cell has no side padding: the 64px Sell all button fills its 64px column exactly. */
+const FLUSH = "box-border h-10 p-0 align-middle";
 const LINE = "h-5 truncate leading-5";
 const SHADOW = "shadow-[inset_0_-1px_0_var(--color-line-subtle)]";
 const BAR =
@@ -160,7 +162,7 @@ export function PositionRow({ holding, selected }: { holding: Holding; selected:
           <SignedLine testId={`position-pnl-${ticker}`} label="Unrealized P&L" text={pnl} status={status} />
           <SignedLine testId={`position-pnl-pct-${ticker}`} label="P&L percent" text={percent} status={status} />
         </td>
-        <td className={`${CELL} ${SHADOW} text-center`}>
+        <td className={`${FLUSH} ${SHADOW} text-center`}>
           <SellAllButton ticker={ticker} status={status} />
         </td>
       </tr>
