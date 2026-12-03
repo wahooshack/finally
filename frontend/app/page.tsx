@@ -2,6 +2,7 @@ import { ChartPanel } from "../components/ChartPanel";
 import { Header } from "../components/Header";
 import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
+import { PositionsPanel } from "../components/PositionsPanel";
 import { TradePanel } from "../components/TradePanel";
 import { WatchlistPanel } from "../components/WatchlistPanel";
 
@@ -29,7 +30,7 @@ export default function Page() {
             <ChartPanel />
             <Placeholder title="Heatmap" id="heatmap" />
             <Placeholder title="P&L" id="pnl" />
-            <Placeholder title="Positions" id="positions" className="col-span-2 full:col-span-1" />
+            <PositionsPanel />
             <Placeholder title="Trades" id="trades" className="col-span-2 full:col-span-1" />
           </div>
         </div>
