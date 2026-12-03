@@ -28,7 +28,7 @@ html {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #30363d transparent;
+  scrollbar-color: var(--color-muted) var(--color-raised);
 }
 
 body {
@@ -55,7 +55,8 @@ body {
   outline: none;
 }
 
-li:has(.row-select:focus-visible) {
+li:has(.row-select:focus-visible),
+tr:has(.row-select:focus-visible) {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
