@@ -1,0 +1,115 @@
+[
+  {
+    "name": "cash only, fresh by definition",
+    "cash": 9500.25,
+    "positions": [],
+    "quotes": {},
+    "expected": {"valuation_status": "fresh", "total_value": 9500.25, "profit": -499.75, "positions": []}
+  },
+  {
+    "name": "one fresh holding with a gain",
+    "cash": 9809.5,
+    "positions": [{"ticker": "AAPL", "quantity": 1.0, "avg_cost": 190.5}],
+    "quotes": {"AAPL": {"price": 200.0, "status": "fresh"}},
+    "expected": {
+      "valuation_status": "fresh", "total_value": 10009.5, "profit": 9.5,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 200.0, "market_value": 200.0,
+         "unrealized_pnl": 9.5, "pnl_percent": 4.986876640419948}
+      ]
+    }
+  },
+  {
+    "name": "one fresh gain and one fresh loss",
+    "cash": 5000.0,
+    "positions": [
+      {"ticker": "AAPL", "quantity": 2.0, "avg_cost": 100.0},
+      {"ticker": "MSFT", "quantity": 3.0, "avg_cost": 50.0}
+    ],
+    "quotes": {"AAPL": {"price": 110.0, "status": "fresh"}, "MSFT": {"price": 40.0, "status": "fresh"}},
+    "expected": {
+      "valuation_status": "fresh", "total_value": 5340.0, "profit": -4660.0,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 110.0, "market_value": 220.0,
+         "unrealized_pnl": 20.0, "pnl_percent": 10.0},
+        {"ticker": "MSFT", "current_price": 40.0, "market_value": 120.0,
+         "unrealized_pnl": -30.0, "pnl_percent": -20.0}
+      ]
+    }
+  },
+  {
+    "name": "stale holding keeps indicative values, totals null",
+    "cash": 9000.0,
+    "positions": [{"ticker": "AAPL", "quantity": 5.0, "avg_cost": 100.0}],
+    "quotes": {"AAPL": {"price": 120.0, "status": "stale"}},
+    "expected": {
+      "valuation_status": "stale", "total_value": null, "profit": null,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 120.0, "market_value": 600.0,
+         "unrealized_pnl": 100.0, "pnl_percent": 20.0}
+      ]
+    }
+  },
+  {
+    "name": "holding without a quote stays listed with null values",
+    "cash": 9000.0,
+    "positions": [{"ticker": "NFLX", "quantity": 2.0, "avg_cost": 500.0}],
+    "quotes": {},
+    "expected": {
+      "valuation_status": "unavailable", "total_value": null, "profit": null,
+      "positions": [
+        {"ticker": "NFLX", "current_price": null, "market_value": null,
+         "unrealized_pnl": null, "pnl_percent": null}
+      ]
+    }
+  },
+  {
+    "name": "stale plus unavailable is unavailable",
+    "cash": 8000.0,
+    "positions": [
+      {"ticker": "AAPL", "quantity": 1.0, "avg_cost": 100.0},
+      {"ticker": "MSFT", "quantity": 1.0, "avg_cost": 400.0}
+    ],
+    "quotes": {"AAPL": {"price": 90.0, "status": "stale"}},
+    "expected": {
+      "valuation_status": "unavailable", "total_value": null, "profit": null,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 90.0, "market_value": 90.0,
+         "unrealized_pnl": -10.0, "pnl_percent": -10.0},
+        {"ticker": "MSFT", "current_price": null, "market_value": null,
+         "unrealized_pnl": null, "pnl_percent": null}
+      ]
+    }
+  },
+  {
+    "name": "fractional quantity is valued without rounding",
+    "cash": 9000.0,
+    "positions": [{"ticker": "AAPL", "quantity": 0.30000000000000004, "avg_cost": 100.0}],
+    "quotes": {"AAPL": {"price": 150.0, "status": "fresh"}},
+    "expected": {
+      "valuation_status": "fresh", "total_value": 9045.0, "profit": -955.0,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 150.0, "market_value": 45.0,
+         "unrealized_pnl": 15.0, "pnl_percent": 50.0}
+      ]
+    }
+  },
+  {
+    "name": "positions given out of order come back sorted by ticker",
+    "cash": 1000.0,
+    "positions": [
+      {"ticker": "MSFT", "quantity": 1.0, "avg_cost": 400.0},
+      {"ticker": "AAPL", "quantity": 2.0, "avg_cost": 190.0}
+    ],
+    "quotes": {"AAPL": {"price": 180.0, "status": "fresh"}, "MSFT": {"price": 410.0, "status": "fresh"}},
+    "expected": {
+      "valuation_status": "fresh", "total_value": 1770.0, "profit": -8230.0,
+      "positions": [
+        {"ticker": "AAPL", "current_price": 180.0, "market_value": 360.0,
+         "unrealized_pnl": -20.0, "pnl_percent": -5.263157894736842},
+        {"ticker": "MSFT", "current_price": 410.0, "market_value": 410.0,
+         "unrealized_pnl": 10.0, "pnl_percent": 2.5}
+      ]
+    }
+  }
+]

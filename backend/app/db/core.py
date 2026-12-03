@@ -69,6 +69,24 @@ def read_watchlist(path: Path) -> tuple[int, list[tuple[str, str]]]:
         con.close()
 
 
+def read_portfolio(path: Path) -> tuple[int, float, list[tuple[str, float, float]]]:
+    """Return (state_version, cash_balance, [(ticker, quantity, avg_cost)]) from one snapshot."""
+    con = connect(path)
+    try:
+        con.execute("BEGIN")
+        version, cash = con.execute(
+            "SELECT state_version, cash_balance FROM users_profile WHERE user_id = 'default'"
+        ).fetchone()
+        rows = con.execute(
+            "SELECT ticker, quantity, avg_cost FROM positions WHERE user_id = 'default' "
+            "ORDER BY ticker"
+        ).fetchall()
+        con.execute("COMMIT")
+        return version, cash, rows
+    finally:
+        con.close()
+
+
 def read_stream_state(path: Path) -> dict:
     """Return the committed state_version and chat_revision for the feed_status event."""
     con = connect(path)
