@@ -11,7 +11,7 @@ created: "2026-12-01"
 
 # Phase 3 — Validation Strategy
 
-> Per-phase validation contract for feedback sampling during execution. Source: 03-RESEARCH.md "Validation Architecture"; task map filled at planning (9 plans, 20 tasks; 03-09 was split out of 03-04 in plan revision 1 and runs in wave 2, 03-02 moved to wave 3 after 03-03).
+> Per-phase validation contract for feedback sampling during execution. Source: 03-RESEARCH.md "Validation Architecture"; task map filled at planning (10 plans, 20 tasks; 03-09 was split out of 03-04 in plan revision 1 and runs in wave 2, 03-02 moved to wave 3 after 03-03; in plan revision 3 Sell all, formerly 03-07 Task 3, became 03-10 in wave 6 and 03-08 moved to wave 7).
 
 ---
 
@@ -53,14 +53,14 @@ created: "2026-12-01"
 | 03-04 T3 | 03-04 | 3 | PORT-01, WATCH-03 | T-03-12 | Header Total blank with a spoken reason when not fresh | E2E fixture + E2E | `E2E_FIXTURE=1 bash test/run-local.sh portfolio-header.fixture.spec.ts`; `bash test/run-local.sh layout.spec.ts header.spec.ts` | ❌ created in task | ⬜ pending |
 | 03-05 T1 | 03-05 | 4 | PORT-02, PORT-01, WATCH-06 | T-03-14 | Every holding listed; stale indicative and labelled | E2E fixture | `E2E_FIXTURE=1 bash test/run-local.sh positions.fixture.spec.ts` | ❌ created in task | ⬜ pending |
 | 03-05 T2 | 03-05 | 4 | UI-05, PORT-02 | T-03-14 | Stale while disconnected; restart and version refetch | E2E (fake stream) | `bash test/run-local.sh positions.spec.ts restart-notice.spec.ts tab-sync.spec.ts layout.spec.ts` | ❌ created in task | ⬜ pending |
-| 03-06 T1 | 03-06 | 4 | TRADE-03, UI-05 | T-03-15 | One request ID per action, one same-ID resend | Vitest (TDD) | `npm --prefix frontend test -- trade request watchlist-sync` | ❌ created in task | ⬜ pending |
+| 03-06 T1 | 03-06 | 4 | TRADE-03, UI-05 | T-03-15 | One request ID per action, one same-ID resend; refetch only when the answer may have committed (UI-SPEC flow step 5) | Vitest (TDD) | `npm --prefix frontend test -- trade request watchlist-sync` | ❌ created in task | ⬜ pending |
 | 03-06 T2 | 03-06 | 4 | TRADE-03, UI-05, TRADE-01 | T-03-15, T-03-16 | Resend fills once; text rendered as text only | E2E fixture | `E2E_FIXTURE=1 bash test/run-local.sh trade.fixture.spec.ts` | ✅ extends 03-01 spec | ⬜ pending |
 | 03-06 T3 | 03-06 | 4 | TRADE-03, UI-05 | T-03-17 | Unknown outcome never reported as failed; offline pause | E2E (fake stream) | `bash test/run-local.sh trade.spec.ts watchlist-add.spec.ts watchlist-remove.spec.ts` | ❌ created in task | ⬜ pending |
 | 03-07 T1 | 03-07 | 5 | WATCH-03, WATCH-06 | — | N/A (pure selection and message rules) | Vitest (TDD) | `npm --prefix frontend test -- watchlist-state` | ✅ extends Phase 2 file | ⬜ pending |
 | 03-07 T2 | 03-07 | 5 | WATCH-03, WATCH-06, TRADE-04 | — | N/A | Vitest + E2E fixture | `npm --prefix frontend test -- watchlist-sync && E2E_FIXTURE=1 bash test/run-local.sh held.fixture.spec.ts` | ❌ created in task | ⬜ pending |
-| 03-07 T3 | 03-07 | 5 | TRADE-02 | T-03-18 | Sell all posts the exact stored double | Vitest + E2E fixture | `npm --prefix frontend test -- portfolio-state && E2E_FIXTURE=1 bash test/run-local.sh positions.fixture.spec.ts held.fixture.spec.ts` | ✅ extends 03-09 and 03-05 files | ⬜ pending |
-| 03-08 T1 | 03-08 | 6 | PLAT-04 | T-03-19 | Every error is one string detail with the PLAN status | API sweep | `cd backend && uv run pytest tests/api/test_error_contract.py -q` | ❌ created in task | ⬜ pending |
-| 03-08 T2 | 03-08 | 6 | all ten | T-03-20 | Review container on loopback only, own volume | E2E + image | `bash test/run-local.sh trade-layout.spec.ts`; `bash test/run-local.sh`; `E2E_FIXTURE=1 bash test/run-local.sh`; `bash test/run-container.sh`; `bash test/container-smoke.sh` | ❌ created in task | ⬜ pending |
+| 03-10 T1 | 03-10 | 6 | TRADE-02 | T-03-18 | Sell all posts the exact stored double | Vitest + E2E fixture | `npm --prefix frontend test -- portfolio-state && E2E_FIXTURE=1 bash test/run-local.sh positions.fixture.spec.ts held.fixture.spec.ts` | ✅ extends 03-09 and 03-05 files | ⬜ pending |
+| 03-08 T1 | 03-08 | 7 | PLAT-04 | T-03-19 | Every error is one string detail with the PLAN status | API sweep | `cd backend && uv run pytest tests/api/test_error_contract.py -q` | ❌ created in task | ⬜ pending |
+| 03-08 T2 | 03-08 | 7 | all ten | T-03-20 | Review container on loopback only, own volume | E2E + image | `bash test/run-local.sh trade-layout.spec.ts`; `bash test/run-local.sh`; `E2E_FIXTURE=1 bash test/run-local.sh`; `bash test/run-container.sh`; `bash test/container-smoke.sh` | ❌ created in task | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
