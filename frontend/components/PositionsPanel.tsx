@@ -69,7 +69,7 @@ export function PositionsPanel() {
           No open positions. Use the Trade panel to buy.
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="relative min-h-0 flex-1 overflow-auto">
           <table
             data-testid="positions-table"
             aria-labelledby="panel-positions-title"
