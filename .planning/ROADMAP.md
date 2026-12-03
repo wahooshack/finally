@@ -146,7 +146,7 @@ Plans:
   3. A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code
   4. User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says
   5. When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled
-**Plans**: 9/10 plans executed
+**Plans**: 10/10 plans executed
 
 Plans:
 **Wave 1**
@@ -171,7 +171,7 @@ Plans:
 - [x] 03-10-PLAN.md — Sell all on each position row, closing a position exactly
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 03-08-PLAN.md — Error contract sweep, layout backstops, docs, full acceptance on the real image
+- [x] 03-08-PLAN.md — Error contract sweep, layout backstops, docs, full acceptance on the real image
 **UI hint**: yes
 
 **Also builds** (completes later): overspend and oversell protection proven for competing manual trades, with an injected write failure rolling everything back (TRADE-05, Phase 6), trade sync between tabs (UI-03, Phase 6).
@@ -272,7 +272,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
 | 2. Interactive Terminal | 12/12 | Complete    | 2026-12-01 |
-| 3. Trading | 9/10 | In Progress | - |
+| 3. Trading | 10/10 | In Progress | - |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
 | 6. AI Durability | 0/TBD | Not started | - |

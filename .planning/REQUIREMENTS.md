@@ -20,7 +20,7 @@
 - [x] **PLAT-01**: App started on an empty volume has the full schema and seed data, and repeated starts change nothing (PLAN 7)
 - [ ] **PLAT-02**: User's cash, positions, watchlist, trades, chat and history survive a restart (PLAN 7, 12)
 - [x] **PLAT-03**: User can check `/api/health` for market mode, feed status and session ID (PLAN 8)
-- [ ] **PLAT-04**: Every API error is JSON `{"detail": "<string>"}` with the PLAN status code, including malformed, non-finite and wrong-type input and unknown `/api` paths (PLAN 8)
+- [x] **PLAT-04**: Every API error is JSON `{"detail": "<string>"}` with the PLAN status code, including malformed, non-finite and wrong-type input and unknown `/api` paths (PLAN 8)
 - [x] **PLAT-05**: Retrying a mutation with the same request ID returns the stored response and never runs it twice; a conflicting payload or endpoint returns 409 (PLAN 7)
 - [x] **PLAT-06**: A failed or lock-timed-out mutation leaves no partial change, and a lock timeout returns 503 (PLAN 7)
 - [x] **PLAT-07**: Requests with a foreign Host, and mutating requests with a foreign Origin, are rejected (PLAN 2)
@@ -29,24 +29,24 @@
 
 - [x] **WATCH-01**: User sees 10 default tickers with live prices in PLAN order on first launch (PLAN 2, 7)
 - [x] **WATCH-02**: User can add a ticker and sees it immediately, marked as waiting until a quote arrives (PLAN 6, 8)
-- [ ] **WATCH-03**: User can remove a ticker, including one with an open position, whose price keeps streaming (PLAN 6, 8)
+- [x] **WATCH-03**: User can remove a ticker, including one with an open position, whose price keeps streaming (PLAN 6, 8)
 - [x] **WATCH-04**: User sees prices flash green or red on change and fade, with a non-color cue (PLAN 2, 10)
 - [x] **WATCH-05**: User sees a sparkline per ticker that fills in since page load (PLAN 10)
-- [ ] **WATCH-06**: User can select a ticker to see its larger chart, with the PLAN fallback when it leaves the watchlist (PLAN 10)
+- [x] **WATCH-06**: User can select a ticker to see its larger chart, with the PLAN fallback when it leaves the watchlist (PLAN 10)
 
 ### Trading
 
-- [ ] **TRADE-01**: User can buy fractional shares at the current fresh price with instant fill (PLAN 6, 8)
-- [ ] **TRADE-02**: User can sell held shares, and Sell all closes the position exactly (PLAN 8)
-- [ ] **TRADE-03**: User's rejected trade shows the specific reason inline and changes nothing, in the PLAN check order (PLAN 6, 8, 10)
-- [ ] **TRADE-04**: Buying a held but unwatched ticker adds it to the watchlist in the same transaction (PLAN 6)
+- [x] **TRADE-01**: User can buy fractional shares at the current fresh price with instant fill (PLAN 6, 8)
+- [x] **TRADE-02**: User can sell held shares, and Sell all closes the position exactly (PLAN 8)
+- [x] **TRADE-03**: User's rejected trade shows the specific reason inline and changes nothing, in the PLAN check order (PLAN 6, 8, 10)
+- [x] **TRADE-04**: Buying a held but unwatched ticker adds it to the watchlist in the same transaction (PLAN 6)
 - [ ] **TRADE-05**: Competing trades, manual or chat, can never overspend cash or oversell shares (PLAN 7, 12)
 - [ ] **TRADE-06**: User can see the latest 50 trades, manual and chat, in a trade history panel backed by `GET /api/portfolio/trades` (PLAN 8, 10)
 
 ### Portfolio
 
-- [ ] **PORT-01**: User sees cash, total value and profit updating live, with total and profit blank unless every holding is fresh (PLAN 6, 10)
-- [ ] **PORT-02**: User sees a positions table with quantity, average cost, current price, unrealized P&L and P&L %, with stale and unavailable holdings kept and labeled (PLAN 6, 10)
+- [x] **PORT-01**: User sees cash, total value and profit updating live, with total and profit blank unless every holding is fresh (PLAN 6, 10)
+- [x] **PORT-02**: User sees a positions table with quantity, average cost, current price, unrealized P&L and P&L %, with stale and unavailable holdings kept and labeled (PLAN 6, 10)
 - [ ] **PORT-03**: User sees a treemap of positions sized by weight and colored by P&L, with a placeholder when empty or not freshly valued (PLAN 10)
 - [ ] **PORT-04**: User sees total value over the last 24 hours with a $10,000 line, gaps for invalid valuations and labeled session boundaries (PLAN 7, 10)
 - [ ] **PORT-05**: Portfolio value is recorded at startup, every 30 seconds and once when first fully priced, and kept 7 days (PLAN 7)
@@ -70,7 +70,7 @@
 - [x] **UI-02**: User sees connection state, feed condition and source age in the header, separately (PLAN 10)
 - [ ] **UI-03**: User's open tabs show each other's trades, watchlist changes and chat, including chat completion (PLAN 6, 10)
 - [x] **UI-04**: After a backend restart the UI resets quote and chart caches and explains that simulator prices reset (PLAN 6, 10)
-- [ ] **UI-05**: User sees quotes go stale and trading disabled for them, even while disconnected (PLAN 10)
+- [x] **UI-05**: User sees quotes go stale and trading disabled for them, even while disconnected (PLAN 10)
 - [ ] **UI-06**: User can do everything by keyboard, with visible focus, labels, and text or symbols alongside color, at 1024 x 768 (PLAN 2)
 - [ ] **UI-07**: UI stays bounded over long sessions: 1,000 points per ticker, 100 buffers, 50 chat messages, 4,000-character input with counter (PLAN 10)
 
@@ -147,24 +147,24 @@ Each requirement maps to exactly one phase: where its last clause can first be o
 | PLAT-01 | Phase 1 | Complete |
 | PLAT-02 | Phase 6 | Pending |
 | PLAT-03 | Phase 1 | Complete |
-| PLAT-04 | Phase 3 | Pending |
+| PLAT-04 | Phase 3 | Complete |
 | PLAT-05 | Phase 2 | Complete |
 | PLAT-06 | Phase 2 | Complete |
 | PLAT-07 | Phase 2 | Complete |
 | WATCH-01 | Phase 1 | Complete |
 | WATCH-02 | Phase 2 | Complete |
-| WATCH-03 | Phase 3 | Pending |
+| WATCH-03 | Phase 3 | Complete |
 | WATCH-04 | Phase 1 | Complete |
 | WATCH-05 | Phase 2 | Complete |
-| WATCH-06 | Phase 3 | Pending |
-| TRADE-01 | Phase 3 | Pending |
-| TRADE-02 | Phase 3 | Pending |
-| TRADE-03 | Phase 3 | Pending |
-| TRADE-04 | Phase 3 | Pending |
+| WATCH-06 | Phase 3 | Complete |
+| TRADE-01 | Phase 3 | Complete |
+| TRADE-02 | Phase 3 | Complete |
+| TRADE-03 | Phase 3 | Complete |
+| TRADE-04 | Phase 3 | Complete |
 | TRADE-05 | Phase 6 | Pending |
 | TRADE-06 | Phase 5 | Pending |
-| PORT-01 | Phase 3 | Pending |
-| PORT-02 | Phase 3 | Pending |
+| PORT-01 | Phase 3 | Complete |
+| PORT-02 | Phase 3 | Complete |
 | PORT-03 | Phase 4 | Pending |
 | PORT-04 | Phase 4 | Pending |
 | PORT-05 | Phase 4 | Pending |
@@ -182,7 +182,7 @@ Each requirement maps to exactly one phase: where its last clause can first be o
 | UI-02 | Phase 1 | Complete |
 | UI-03 | Phase 6 | Pending |
 | UI-04 | Phase 2 | Complete |
-| UI-05 | Phase 3 | Pending |
+| UI-05 | Phase 3 | Complete |
 | UI-06 | Phase 7 | Pending |
 | UI-07 | Phase 6 | Pending |
 | DEL-01 | Phase 1 | Complete |
