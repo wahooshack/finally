@@ -41,19 +41,19 @@ export function inputMessage(ticker: string, quantityText: string): TradeMessage
 
 /**
  * Why Buy and Sell are paused for the typed ticker, or null. An untracked ticker is never paused, so
- * the server's not-tracked reason stays reachable.
+ * the server's not-tracked reason stays reachable. The text is stable (no age) so a live region
+ * does not re-announce it as the clock ticks.
  */
 export function tradeGate(
   ticker: string,
   watched: ReadonlySet<string>,
   held: ReadonlySet<string>,
   status: QuoteStatus,
-  age: string,
 ): string | null {
   const t = normalizeTicker(ticker);
   if (tickerError(t) || (!watched.has(t) && !held.has(t))) return null;
   if (status === "unavailable") return `No ${t} quote yet. Trading paused.`;
-  if (status === "stale") return `${t} quote is stale, ${age} old. Trading paused.`;
+  if (status === "stale") return `${t} quote is stale. Trading paused.`;
   return null;
 }
 
@@ -83,15 +83,24 @@ export function tradeOutcomeMessage(_side: TradeSide, _ticker: string, outcome: 
   return error(`Trade failed (${code}). Try again.`);
 }
 
-/** What the one message region shows: the message, else the not-refreshed warning, else the paused reason. */
+/** Errors interrupt; every other tone is announced politely. */
+export function liveRole(tone: Tone): "alert" | "status" {
+  return tone === "error" ? "alert" : "status";
+}
+
+/**
+ * What the one message region shows: the message, else the not-refreshed warning, else the paused
+ * reason. The note is the ticking age, rendered outside the live text.
+ */
 export function tradeRegion(
   message: TradeMessage | null,
   portfolioStale: boolean,
   paused: string | null,
-): { text: string; tone: Tone } | null {
-  if (message) return { text: message.text, tone: message.tone };
-  if (portfolioStale) return { text: "Positions not refreshed. Retrying.", tone: "error" };
-  return paused ? { text: paused, tone: "info" } : null;
+  age: string | null,
+): { text: string; tone: Tone; note: string | null } | null {
+  if (message) return { text: message.text, tone: message.tone, note: null };
+  if (portfolioStale) return { text: "Positions not refreshed. Retrying.", tone: "error", note: null };
+  return paused ? { text: paused, tone: "info", note: age === null ? null : `Quote age ${age}.` } : null;
 }
 
 /** A 4xx or a 503 changed nothing; a 200, any other 5xx and a network failure may have committed. */

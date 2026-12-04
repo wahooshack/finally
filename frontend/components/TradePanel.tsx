@@ -7,7 +7,7 @@ import { clockStore, heldStore, quotesStore, useStore, useStores } from "../lib/
 import { clearTradeMessage, portfolioStore, submitTrade, tradeStore } from "../lib/portfolio-sync";
 import { toMillis } from "../lib/quote-status";
 import { normalizeTicker } from "../lib/ticker";
-import { tradeGate, tradeRegion, type Tone } from "../lib/trade";
+import { liveRole, tradeGate, tradeRegion, type Tone } from "../lib/trade";
 import type { TradeSide } from "../lib/types";
 import { watchlistStore } from "../lib/watchlist-sync";
 import { Panel } from "./Panel";
@@ -26,18 +26,22 @@ const SHAPE: Record<Tone, { shape: Shape; color: string }> = {
   info: { shape: "ring", color: "text-muted" },
 };
 
-/** The reason Buy and Sell are paused for the typed ticker, from the shared stores and the one-second clock. */
+/** The reason Buy and Sell are paused for the typed ticker, from the shared stores. */
 function pausedReason(ticker: string): string | null {
-  const t = normalizeTicker(ticker);
-  const at = toMillis(quotesStore.get()[t]?.quoted_at ?? null);
-  const age = at === null ? "--" : formatAge(clockStore.get() - at);
   return tradeGate(
-    t,
+    normalizeTicker(ticker),
     new Set(watchlistStore.get().tickers ?? []),
     new Set(heldStore.get()),
-    statusOf(t),
-    age,
+    statusOf(normalizeTicker(ticker)),
   );
+}
+
+/** The ticking age of a stale quote for the typed ticker, else null. */
+function staleAge(ticker: string): string | null {
+  const t = normalizeTicker(ticker);
+  if (statusOf(t) !== "stale") return null;
+  const at = toMillis(quotesStore.get()[t]?.quoted_at ?? null);
+  return at === null ? "--" : formatAge(clockStore.get() - at);
 }
 
 /** Trade bar: ticker, quantity, Buy and Sell, and the one message region. No form, so Enter sends nothing. */
@@ -48,7 +52,10 @@ export function TradePanel() {
   const message = useStore(tradeStore, (s) => s.message);
   const stale = useStore(portfolioStore, (s) => s.stale);
   const paused = useStores([quotesStore, clockStore, watchlistStore, heldStore], () => pausedReason(ticker));
-  const region = tradeRegion(message, stale, paused);
+  const age = useStores([quotesStore, clockStore], () => staleAge(ticker));
+  const region = tradeRegion(message, stale, paused, age);
+  const role = region ? liveRole(region.tone) : null;
+  const title = region ? [region.text, region.note].filter(Boolean).join(" ") : undefined;
   const blocked = pending || paused !== null;
   const invalid = message?.tone === "error" ? message.field : null;
 
@@ -114,7 +121,6 @@ export function TradePanel() {
           {button("sell", "Sell")}
         </div>
         <div
-          role="alert"
           id="trade-message"
           data-testid="trade-message"
           data-tone={region?.tone}
@@ -123,15 +129,15 @@ export function TradePanel() {
           }`}
         >
           {region && (
-            <>
-              <span className="flex h-5 items-center">
-                <StatusShape shape={SHAPE[region.tone].shape} className={SHAPE[region.tone].color} />
-              </span>
-              <span className="line-clamp-2" title={region.text}>
-                {region.text}
-              </span>
-            </>
+            <span className="flex h-5 items-center">
+              <StatusShape shape={SHAPE[region.tone].shape} className={SHAPE[region.tone].color} />
+            </span>
           )}
+          <span className="line-clamp-2" title={title}>
+            <span role="alert">{role === "alert" ? region?.text : ""}</span>
+            <span role="status">{role === "status" ? region?.text : ""}</span>
+            {region?.note && <span> {region.note}</span>}
+          </span>
         </div>
       </div>
     </Panel>

@@ -184,6 +184,9 @@ test("a pending Sell all reads Selling, pauses every trade control and hands foc
   await expect(id(page, "trade-buy")).toHaveAttribute("aria-disabled", "true");
   await expect(id(page, "trade-sell")).toHaveAttribute("aria-disabled", "true");
   await expect(id(page, "trade-message")).toHaveText("Selling AAPL");
+  await expect(id(page, "trade-message").locator('[role="status"]')).toHaveText("Selling AAPL");
+  await expect(pressed).toHaveAttribute("aria-describedby", "trade-message");
+  await expect(id(page, "position-sell-all-MSFT")).toHaveAttribute("aria-describedby", "trade-message");
 
   release();
   await expect(id(page, "position-row-AAPL")).toHaveCount(0);

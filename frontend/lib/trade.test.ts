@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TradeAnswer, TradeOutcome } from "./portfolio-sync";
 import {
   inputMessage,
+  liveRole,
   parseQuantity,
   pendingMessage,
   refetchAfter,
@@ -101,30 +102,30 @@ describe("tradeGate", () => {
   const held = new Set(["TSLA"]);
 
   it("never pauses an empty or invalid ticker", () => {
-    expect(tradeGate("", watched, held, "unavailable", "0s")).toBeNull();
-    expect(tradeGate("12", watched, held, "stale", "5m")).toBeNull();
+    expect(tradeGate("", watched, held, "unavailable")).toBeNull();
+    expect(tradeGate("12", watched, held, "stale")).toBeNull();
   });
 
   it("never pauses an untracked ticker, so the server's reason stays reachable", () => {
-    expect(tradeGate("PYPL", watched, held, "unavailable", "--")).toBeNull();
+    expect(tradeGate("PYPL", watched, held, "unavailable")).toBeNull();
   });
 
   it("does not pause a fresh watched or held ticker", () => {
-    expect(tradeGate("AAPL", watched, held, "fresh", "1s")).toBeNull();
-    expect(tradeGate("TSLA", watched, held, "fresh", "1s")).toBeNull();
+    expect(tradeGate("AAPL", watched, held, "fresh")).toBeNull();
+    expect(tradeGate("TSLA", watched, held, "fresh")).toBeNull();
   });
 
   it("pauses an unavailable quote", () => {
-    expect(tradeGate("msft", watched, held, "unavailable", "--")).toBe("No MSFT quote yet. Trading paused.");
+    expect(tradeGate("msft", watched, held, "unavailable")).toBe("No MSFT quote yet. Trading paused.");
   });
 
-  it("pauses a stale quote with its age, for a held ticker too", () => {
-    expect(tradeGate("AAPL", watched, held, "stale", "1m")).toBe("AAPL quote is stale, 1m old. Trading paused.");
-    expect(tradeGate("TSLA", watched, held, "stale", "7s")).toBe("TSLA quote is stale, 7s old. Trading paused.");
+  it("pauses a stale quote with age-free text, for a held ticker too", () => {
+    expect(tradeGate("AAPL", watched, held, "stale")).toBe("AAPL quote is stale. Trading paused.");
+    expect(tradeGate("TSLA", watched, held, "stale")).toBe("TSLA quote is stale. Trading paused.");
   });
 
   it("accepts empty sets", () => {
-    expect(tradeGate("AAPL", none, none, "stale", "1m")).toBeNull();
+    expect(tradeGate("AAPL", none, none, "stale")).toBeNull();
   });
 });
 
@@ -211,31 +212,44 @@ describe("tradeOutcomeMessage", () => {
   });
 });
 
+describe("liveRole", () => {
+  it("interrupts only for errors", () => {
+    expect(liveRole("error")).toBe("alert");
+    expect(liveRole("success")).toBe("status");
+    expect(liveRole("pending")).toBe("status");
+    expect(liveRole("info")).toBe("status");
+  });
+});
+
 describe("tradeRegion", () => {
   const message: TradeMessage = { text: "Enter a ticker.", tone: "error", field: "ticker" };
+  const stale = "AAPL quote is stale. Trading paused.";
 
-  it("shows the message first", () => {
-    expect(tradeRegion(message, true, "paused")).toEqual({ text: "Enter a ticker.", tone: "error" });
+  it("shows the message first, without a note", () => {
+    expect(tradeRegion(message, true, "paused", "1m")).toEqual({ text: "Enter a ticker.", tone: "error", note: null });
   });
 
-  it("shows the not-refreshed warning next, then the paused reason, then nothing", () => {
-    expect(tradeRegion(null, true, "AAPL quote is stale, 1m old. Trading paused.")).toEqual({
+  it("shows the not-refreshed warning next, then the paused reason with its age note, then nothing", () => {
+    expect(tradeRegion(null, true, stale, "1m")).toEqual({
       text: "Positions not refreshed. Retrying.",
       tone: "error",
+      note: null,
     });
-    expect(tradeRegion(null, false, "AAPL quote is stale, 1m old. Trading paused.")).toEqual({
-      text: "AAPL quote is stale, 1m old. Trading paused.",
+    expect(tradeRegion(null, false, stale, "1m")).toEqual({ text: stale, tone: "info", note: "Quote age 1m." });
+    expect(tradeRegion(null, false, null, null)).toBeNull();
+  });
+
+  it("has no note when there is no age", () => {
+    expect(tradeRegion(null, false, "No AAPL quote yet. Trading paused.", null)).toEqual({
+      text: "No AAPL quote yet. Trading paused.",
       tone: "info",
+      note: null,
     });
-    expect(tradeRegion(null, false, null)).toBeNull();
   });
 
   it("brings a hidden item back when the one above clears", () => {
-    expect(tradeRegion(message, false, "No AAPL quote yet. Trading paused.")?.tone).toBe("error");
-    expect(tradeRegion(null, false, "No AAPL quote yet. Trading paused.")).toEqual({
-      text: "No AAPL quote yet. Trading paused.",
-      tone: "info",
-    });
+    expect(tradeRegion(message, false, "No AAPL quote yet. Trading paused.", null)?.tone).toBe("error");
+    expect(tradeRegion(null, false, "No AAPL quote yet. Trading paused.", null)?.tone).toBe("info");
   });
 });
 

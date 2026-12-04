@@ -60,6 +60,7 @@ function StatusLine({ holding, status }: { holding: Holding; status: string }) {
     return formatAge(now - (toMillis(quotesStore.get()[ticker]?.quoted_at ?? null) ?? now));
   });
   const stale = status === "stale";
+  const id = `position-status-text-${ticker}`;
   return (
     <tr className="bg-panel">
       <td
@@ -71,12 +72,14 @@ function StatusLine({ holding, status }: { holding: Holding; status: string }) {
         <div className="flex h-6 items-center gap-1">
           <StatusShape shape={stale ? "half" : "ring"} className={stale ? "text-accent" : "text-muted"} />
           {stale ? (
-            <span>
+            <span id={id}>
               <span className="text-accent">Stale,</span>
               <span className="text-muted">{` ${age} old. Indicative. Trading paused.`}</span>
             </span>
           ) : (
-            <span className="text-muted">Unavailable. No quote yet. Trading paused.</span>
+            <span id={id} className="text-muted">
+              Unavailable. No quote yet. Trading paused.
+            </span>
           )}
         </div>
       </td>
@@ -86,17 +89,19 @@ function StatusLine({ holding, status }: { holding: Holding; status: string }) {
 
 const SELL_ALL = "focus-inset h-8 w-16 rounded-sm border border-line bg-raised text-xs font-semibold ";
 
-/** Closes the holding at once; paused while any trade is pending or the quote is not fresh. */
+/** Closes the holding at once; paused while a trade is pending or the quote is not fresh, and says why through aria-describedby. */
 function SellAllButton({ ticker, status }: { ticker: string; status: string }) {
   const pending = useStore(tradeStore, (s) => s.pending);
   const pressed = useStore(tradeStore, (s) => s.pressed === ticker);
   const blocked = pending || status !== "fresh";
   const label = pending && pressed ? "Selling" : "Sell all";
+  const reason = status !== "fresh" ? `position-status-text-${ticker}` : pending ? "trade-message" : undefined;
   return (
     <button
       type="button"
       data-testid={`position-sell-all-${ticker}`}
       aria-label={`${label} ${ticker}`}
+      aria-describedby={reason}
       aria-disabled={blocked}
       onClick={(event) => {
         event.stopPropagation();

@@ -105,8 +105,15 @@ test("a quote that ages past 60 s pauses trading while the stream is down, a fre
 
   await page.clock.runFor(61_000);
   await expect(buy(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(message(page)).toHaveText(/^AAPL quote is stale, 1m old\. Trading paused\.$/);
+  await expect(message(page)).toHaveText("AAPL quote is stale. Trading paused. Quote age 1m.");
   await expect(message(page)).toHaveAttribute("data-tone", "info");
+  await expect(message(page).locator('[role="status"]')).toHaveText("AAPL quote is stale. Trading paused.");
+  await expect(message(page).locator('[role="alert"]')).toHaveText("");
+  await expect(buy(page)).toHaveAccessibleDescription("AAPL quote is stale. Trading paused. Quote age 1m.");
+
+  await page.clock.runFor(60_000);
+  await expect(message(page)).toHaveText("AAPL quote is stale. Trading paused. Quote age 2m.");
+  await expect(message(page).locator('[role="status"]')).toHaveText("AAPL quote is stale. Trading paused.");
 });
 
 test("the region shows a message first, then the not-refreshed warning, then the paused reason", async ({ page }) => {
@@ -114,9 +121,12 @@ test("the region shows a message first, then the not-refreshed warning, then the
   opened.failPortfolio();
   await place(page, "buy");
   await expect(message(page)).toHaveText("Trade failed (500). Try again.");
+  await expect(message(page).locator('[role="alert"]')).toHaveText("Trade failed (500). Try again.");
+  await expect(message(page).locator('[role="status"]')).toHaveText("");
 
   await page.getByTestId("trade-ticker").fill("MSFT");
   await expect(message(page)).toHaveText("Positions not refreshed. Retrying.");
+  await expect(message(page).locator('[role="alert"]')).toHaveText("Positions not refreshed. Retrying.");
   await expect(message(page)).toHaveAttribute("data-tone", "error");
 });
 
@@ -127,6 +137,8 @@ test("a keystroke clears a message and the paused reason or nothing shows again"
 
   await page.getByTestId("trade-ticker").fill("MSFT");
   await expect(message(page)).toHaveText("No MSFT quote yet. Trading paused.");
+  await expect(message(page).locator('[role="status"]')).toHaveText("No MSFT quote yet. Trading paused.");
+  await expect(message(page).locator('[role="alert"]')).toHaveText("");
   await page.getByTestId("trade-ticker").fill("AAPL");
   await expect(message(page)).toHaveText("");
 });
