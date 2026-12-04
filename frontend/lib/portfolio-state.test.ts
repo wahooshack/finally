@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seedPositionQuotes } from "./market-store";
-import { heldTickers, reducePortfolio, type PortfolioState } from "./portfolio-state";
-import type { Holding, Quote, QuoteFrame } from "./types";
+import { applyTrade, heldTickers, reducePortfolio, type PortfolioState } from "./portfolio-state";
+import type { Holding, Quote, QuoteFrame, TradeResponse } from "./types";
 
 const EMPTY: PortfolioState = {
   cash: null,
@@ -161,5 +161,101 @@ describe("seedPositionQuotes", () => {
     const current: QuoteFrame = { TSLA: { ...quote, ticker: "TSLA", timestamp: 1 } };
     const seeded = seedPositionQuotes(current, [{ ticker: "AAPL", quote }]);
     expect(Object.keys(seeded).sort()).toEqual(["AAPL", "TSLA"]);
+  });
+});
+
+const NFLX: Holding = { ticker: "NFLX", quantity: 3, avg_cost: 600 };
+
+function twoHeld(version = 1, generation = 0): PortfolioState {
+  return reducePortfolio(
+    { ...EMPTY, generation },
+    { type: "response", generation, version, cash: 5000, positions: [AAPL, NFLX] },
+  );
+}
+
+function tradeBody(ticker: string, side: "buy" | "sell", version: number, cash: number, position: Holding | null) {
+  return {
+    request_id: "b8d1166c-9163-45ae-ae3d-3676840f6950",
+    status: "executed",
+    state_version: version,
+    trade: {
+      id: "9c026acc-2632-48ec-b559-abde9b566e38",
+      ticker,
+      side,
+      quantity: 1,
+      price: 190.5,
+      total: 190.5,
+      executed_at: "2026-11-16T15:00:01.000Z",
+      quoted_at: "2026-11-16T15:00:00.000Z",
+      fetched_at: "2026-11-16T15:00:00.000Z",
+    },
+    cash_balance: cash,
+    position,
+    watchlist_added: false,
+  } satisfies TradeResponse;
+}
+
+describe("applyTrade", () => {
+  it("inserts a bought new ticker in ticker order", () => {
+    const msft = { ticker: "MSFT", quantity: 2, avg_cost: 400 };
+    const next = applyTrade(twoHeld(), tradeBody("MSFT", "buy", 2, 4200, msft), 0);
+    expect(next.positions).toEqual([AAPL, msft, NFLX]);
+    expect(next.cash).toBe(4200);
+    expect(next.version).toBe(2);
+  });
+
+  it("replaces a held ticker on a buy and keeps the other holdings as the same objects", () => {
+    const state = twoHeld();
+    const bigger = { ticker: "AAPL", quantity: 3, avg_cost: 191 };
+    const next = applyTrade(state, tradeBody("AAPL", "buy", 2, 4000, bigger), 0);
+    expect(next.positions?.[0]).toEqual(bigger);
+    expect(next.positions?.[1]).toBe(state.positions?.[1]);
+  });
+
+  it("replaces the quantity on a partial sell and keeps avg_cost as sent", () => {
+    const rest = { ticker: "NFLX", quantity: 2, avg_cost: 600 };
+    const next = applyTrade(twoHeld(), tradeBody("NFLX", "sell", 2, 5600, rest), 0);
+    expect(next.positions).toEqual([AAPL, rest]);
+  });
+
+  it("removes the ticker on a full sell", () => {
+    const next = applyTrade(twoHeld(), tradeBody("AAPL", "sell", 2, 5190.5, null), 0);
+    expect(next.positions).toEqual([NFLX]);
+  });
+
+  it("gives an empty list when the only holding is closed", () => {
+    const next = applyTrade(loaded(), tradeBody("AAPL", "sell", 2, 10000, null), 0);
+    expect(next.positions).toEqual([]);
+  });
+
+  it("stores numbers exactly as sent", () => {
+    const odd = { ticker: "AAPL", quantity: 0.30000000000000004, avg_cost: 190.5 };
+    const next = applyTrade(loaded(), tradeBody("AAPL", "buy", 2, 9000, odd), 0);
+    expect(next.positions?.[0].quantity).toBe(0.30000000000000004);
+  });
+
+  it("clears stale", () => {
+    const state = { ...loaded(), stale: true };
+    const next = applyTrade(state, tradeBody("AAPL", "buy", 2, 9000, AAPL), 0);
+    expect(next.stale).toBe(false);
+  });
+
+  it("discards a lower version and returns the same object", () => {
+    const state = loaded(5);
+    expect(applyTrade(state, tradeBody("AAPL", "buy", 4, 9000, AAPL), 0)).toBe(state);
+  });
+
+  it("applies an equal version", () => {
+    const next = applyTrade(loaded(5), tradeBody("AAPL", "buy", 5, 9000, AAPL), 0);
+    expect(next.cash).toBe(9000);
+  });
+
+  it("discards a response from another generation and returns the same object", () => {
+    const state = loaded(1, 2);
+    expect(applyTrade(state, tradeBody("AAPL", "buy", 9, 9000, AAPL), 1)).toBe(state);
+  });
+
+  it("applies nothing before the first load", () => {
+    expect(applyTrade(EMPTY, tradeBody("AAPL", "buy", 1, 9809.5, AAPL), 0)).toBe(EMPTY);
   });
 });
