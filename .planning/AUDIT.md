@@ -118,3 +118,25 @@ Close them or mark them `wontfix` so the disposition list stays meaningful.
 3. Decide scope cuts for Phases 5-6 (P-1) and amend PLAN.md and the error-code list (P-3) once.
 4. Add the trade concurrency and rollback tests now (F-3).
 5. Then Phase 4. Split `watchlist-sync.ts` (F-7) before adding history and trades sync.
+
+## 8. Status (2026-12-03)
+
+Done:
+- F-1 fixed in quick 261203-vdu.
+- F-2 fixed in quick 261203-w05.
+- F-3, F-5 and F-9 fixed in quick 261203-w06.
+- F-6 stray worktree removed.
+- P-1 scope cuts applied to PLAN.md, REQUIREMENTS and ROADMAP in quick 261203-weh: interrupted chat marked failed at startup instead of finalized from outcomes, no cross-tab chat sync (`chat_revision` reserved), snapshots kept indefinitely, no LRU buffer cap.
+- P-2 live spike run, see `.planning/research/LLM-SPIKE.md` (passed; `max_tokens` now required).
+- P-3 `invalid_quantity` added to PLAN 9.
+- P-4 STATE.md updated in 261203-weh.
+
+In progress:
+- F-7 split of `watchlist-sync.ts`, in quick 261203-wmb (planning a frontend refactor); finish it before Phase 4.
+
+Remains for the user:
+- The two human UAT checks in `03-VERIFICATION.md` (they include F-4, Positions at 1024 x 768).
+- F-8 info items IN-01, IN-03, IN-04 (close or wontfix).
+- P-5 not acted on.
+- F-6 remainder: commit or ignore `.planning/state.json` and `.planning/ui-reviews/`.
+- New follow-ups from this session: MessageLine.tsx alert role, valuation.ts:61 cash outside the stable sum, the StarletteDeprecationWarning decision.

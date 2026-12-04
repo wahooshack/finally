@@ -49,7 +49,7 @@
 - [x] **PORT-02**: User sees a positions table with quantity, average cost, current price, unrealized P&L and P&L %, with stale and unavailable holdings kept and labeled (PLAN 6, 10)
 - [ ] **PORT-03**: User sees a treemap of positions sized by weight and colored by P&L, with a placeholder when empty or not freshly valued (PLAN 10)
 - [ ] **PORT-04**: User sees total value over the last 24 hours with a $10,000 line, gaps for invalid valuations and labeled session boundaries (PLAN 7, 10)
-- [ ] **PORT-05**: Portfolio value is recorded at startup, every 30 seconds and once when first fully priced, and kept 7 days (PLAN 7)
+- [ ] **PORT-05**: Portfolio value is recorded at startup, every 30 seconds and once when first fully priced (PLAN 7)
 
 ### Chat
 
@@ -58,7 +58,7 @@
 - [ ] **CHAT-03**: User sees what actually happened for each action, from backend results rather than model claims (PLAN 9)
 - [ ] **CHAT-04**: User's conversation and action outcomes survive reload and restart (PLAN 7, 8)
 - [ ] **CHAT-05**: User gets a clear failure with no actions executed when the provider fails, times out or returns an invalid plan (PLAN 9)
-- [ ] **CHAT-06**: An interrupted chat request is finalized at startup with its committed outcomes and is never re-run (PLAN 7)
+- [ ] **CHAT-06**: An interrupted chat request is marked failed at startup: executed actions stay committed and recorded, pending ones are skipped, and nothing is re-run (PLAN 7)
 - [ ] **CHAT-07**: A second chat request is refused while one is active, and manual trading still works (PLAN 9)
 - [ ] **CHAT-08**: Developer can run all chat behavior with `LLM_MOCK=true` and no API key (PLAN 9)
 - [ ] **CHAT-09**: User can pick a starter prompt in an empty conversation to fill the input (PLAN 10)
@@ -68,11 +68,11 @@
 
 - [ ] **UI-01**: User gets a dense dark terminal in the PLAN colors with all PLAN panels on one page (PLAN 2, 10)
 - [x] **UI-02**: User sees connection state, feed condition and source age in the header, separately (PLAN 10)
-- [ ] **UI-03**: User's open tabs show each other's trades, watchlist changes and chat, including chat completion (PLAN 6, 10)
+- [ ] **UI-03**: User's open tabs show each other's trades and watchlist changes (PLAN 6, 10)
 - [x] **UI-04**: After a backend restart the UI resets quote and chart caches and explains that simulator prices reset (PLAN 6, 10)
 - [x] **UI-05**: User sees quotes go stale and trading disabled for them, even while disconnected (PLAN 10)
 - [ ] **UI-06**: User can do everything by keyboard, with visible focus, labels, and text or symbols alongside color, at 1024 x 768 (PLAN 2)
-- [ ] **UI-07**: UI stays bounded over long sessions: 1,000 points per ticker, 100 buffers, 50 chat messages, 4,000-character input with counter (PLAN 10)
+- [ ] **UI-07**: UI stays bounded over long sessions: 1,000 points per ticker, buffers only for watched or held symbols, 50 chat messages, 4,000-character input with counter (PLAN 10)
 
 ### Delivery
 
@@ -200,4 +200,4 @@ Each requirement maps to exactly one phase: where its last clause can first be o
 
 ---
 *Requirements defined: 2026-11-29*
-*Last updated: 2026-11-29 after roadmap creation*
+*Last updated: 2026-12-03 after the audit scope cuts*

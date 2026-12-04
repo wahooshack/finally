@@ -189,7 +189,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. User sees a treemap sized by weight and colored by P&L with text labels, and a placeholder when there are no positions or any holding is not freshly valued
   2. User sees total value over the last 24 hours with a $10,000 line, gaps for invalid valuations, and labeled session boundaries that no line crosses
-  3. Points appear at startup, every 30 seconds and once when first fully priced; they survive a restart and are pruned after 7 days
+  3. Points appear at startup, every 30 seconds and once when first fully priced, and they survive a restart
   4. User sees manual trades newest first in the trade history panel, or a placeholder before the first trade
   5. Developer runs the frontend unit tests and they cover all PLAN 12 pure logic
 **Plans**: TBD
@@ -215,16 +215,16 @@ Plans:
 **Plans**: TBD
 **UI hint**: yes
 
-**Also builds** (completes later): the four-write journal with its `chat_revision` increments, and chat history loaded on page load (CHAT-04, Phase 6), the 4,000-character input counter (UI-07, Phase 6).
+**Also builds** (completes later): the four-write journal and chat history loaded on page load (CHAT-04, Phase 6), the 4,000-character input counter (UI-07, Phase 6).
 
 **Planning notes:**
-- The four-write journal is built here from the start: it is how outcomes are recorded. Startup recovery and the active-chat check land together in Phase 6, so a leftover `running` row cannot block chat in between.
+- The four-write journal is built here from the start: it is how outcomes are recorded. Marking interrupted requests failed at startup and the active-chat check land together in Phase 6, so a leftover `running` row cannot block chat in between.
 - Same-ID chat replay, and 409 while the request is still running, are needed here so PLAT-05 does not regress. A client disconnect must not cancel the running request.
 - TRADE-06 completes here because chat trades first appear in the Phase 4 trade history panel; refetch trades after a chat response with actions.
-- Run a live provider spike before planning the runner: C5 (strict `anyOf` wire schema on Cerebras, flat fallback only if it fails), `reasoning_effort`, and provider routing.
-- C2: pin LiteLLM exactly and re-check PyPI and its security page on install day. Use the cerebras skill.
+- Live provider spike done 2026-12-03, see `.planning/research/LLM-SPIKE.md`: C5 settled (strict `anyOf` wire schema accepted on Cerebras, routing to Cerebras confirmed, `reasoning_effort` low works); the chat call must pass `max_tokens`.
+- C2: LiteLLM pinned to `==1.110.2` (the spike version); re-check its security page on install day. Use the cerebras skill.
 - Mock first, then the real provider. Render `running` as progress (B10).
-- The UI contract for this phase also covers the Phase 6 chat states: refused, interrupted and updated from another tab.
+- The UI contract for this phase also covers the Phase 6 chat states: refused and interrupted.
 
 ### Phase 6: AI Durability
 **Goal:** As a trader, I want to trust my AI chat across restarts and tabs, so that no action is ever lost or repeated.
@@ -233,15 +233,15 @@ Plans:
 **Requirements**: CHAT-04, CHAT-06, CHAT-07, TRADE-05, PLAT-02, UI-03, UI-07, TEST-01
 **Success Criteria** (what must be TRUE):
   1. After a page reload or a container restart, the conversation with its action outcomes, cash, positions, watchlist, trades and history are all still there
-  2. A chat request interrupted by a restart shows its committed outcomes with the remaining actions skipped; a same-ID retry returns that result and nothing runs again
+  2. A chat request interrupted by a restart is marked failed, with executed actions kept and the rest skipped; a same-ID retry returns that result, nothing runs again, and new chat requests work
   3. While one chat request runs a second is refused and manual trading still works, and competing manual and chat trades never overspend cash or oversell shares
-  4. Each open tab shows the other tabs' trades, watchlist changes and chat, including chat completion, and stays within the PLAN 10 bounds over a long session
-  5. Developer runs the backend tests and they cover every PLAN 12 backend item, including interruption between an action commit and finalization, and manual/chat overlap
+  4. Each open tab shows the other tabs' trades and watchlist changes, and stays within the PLAN 10 bounds over a long session
+  5. Developer runs the backend tests and they cover every PLAN 12 backend item, including a restart with a chat request still running, and manual/chat overlap
 **Plans**: TBD
 **UI hint**: no
 
 **Planning notes:**
-- Test recovery directly from each journal state; recovery also increments `chat_revision`.
+- Test the startup rule directly from a leftover `running` request with executed and pending actions; `chat_revision` is reserved and never incremented.
 - Identity check comes before the active-chat check (B9); derive the active chat from the null-response operation row, not an in-memory flag.
 - No new panels: the Phase 5 UI contract covers these states, so no new UI spec is needed.
 
