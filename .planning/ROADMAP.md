@@ -189,7 +189,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. User sees a treemap sized by weight and colored by P&L with text labels, and a placeholder when there are no positions or any holding is not freshly valued
   2. User sees total value over the last 24 hours with a $10,000 line, gaps for invalid valuations, and labeled session boundaries that no line crosses
-  3. Points appear at startup, every 30 seconds and once when first fully priced; they survive a restart and are pruned after 7 days
+  3. Points appear at startup, every 30 seconds and once when first fully priced, and they survive a restart
   4. User sees manual trades newest first in the trade history panel, or a placeholder before the first trade
   5. Developer runs the frontend unit tests and they cover all PLAN 12 pure logic
 **Plans**: TBD

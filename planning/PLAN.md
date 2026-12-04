@@ -255,7 +255,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `valuation_status` TEXT (`"fresh"`, `"stale"`, or `"unavailable"`)
 - `recorded_at` TEXT (ISO timestamp)
 
-Retain 7 days of snapshots; the API serves the last 24 hours. Sort by `(recorded_at, id)` ascending, and represent null values and session boundaries as chart gaps. The chart displays total portfolio value in USD, with a $10,000 reference line; `profit = total_value - 10000` is a separate label, nullable by the same rule.
+Snapshots are kept indefinitely; the API serves the last 24 hours. Sort by `(recorded_at, id)` ascending, and represent null values and session boundaries as chart gaps. The chart displays total portfolio value in USD, with a $10,000 reference line; `profit = total_value - 10000` is a separate label, nullable by the same rule.
 
 **chat_messages** — Conversation history with LLM
 - `id` TEXT PRIMARY KEY (UUID)
@@ -639,7 +639,7 @@ All scripts are idempotent — safe to run multiple times.
 - Ticker states: every row of the Section 6 trade table, including buying a held-but-unwatched ticker (adds it to the watchlist) and an untracked ticker (`not_tracked`).
 - Quotes: first purchase requires registration, delayed first poll, stale source versus stale fetch times, provider outage without clearing cached prices, invalid/future timestamps, startup holdings awaiting prices, and held-but-unwatched subscriptions. Cover reconciliation recovery after failed subscription updates and baseline consistency for late clients, removal/re-addition, and process restart.
 - Chat: ordered sell-then-buy, interleaved add/buy, a rejected middle action with later execution, provider deadline, invalid/oversized output, persisted failure, partial success reload/context, an unexpected error mid-plan (remaining actions skipped), and an interruption between an action commit (trade and watchlist) and finalization, where startup recovery finalizes the request with the committed outcomes and a same-ID retry returns it. Assert completion text reflects actual outcomes even if the model claims a rejected trade succeeded.
-- History: initial/first-priced snapshots, null-valued valuation gaps, 24-hour filtering, 7-day pruning, deterministic ordering, simulator-session boundaries, and persisted portfolio/history across restart. Inject a clock and invoke one snapshot iteration directly; do not sleep 30 seconds per test.
+- History: initial/first-priced snapshots, null-valued valuation gaps, 24-hour filtering, deterministic ordering, simulator-session boundaries, and persisted portfolio/history across restart. Inject a clock and invoke one snapshot iteration directly; do not sleep 30 seconds per test.
 
 **Frontend** — unit-test pure logic only:
 - Portfolio math (total value, P&L, P&L %)

@@ -49,7 +49,7 @@
 - [x] **PORT-02**: User sees a positions table with quantity, average cost, current price, unrealized P&L and P&L %, with stale and unavailable holdings kept and labeled (PLAN 6, 10)
 - [ ] **PORT-03**: User sees a treemap of positions sized by weight and colored by P&L, with a placeholder when empty or not freshly valued (PLAN 10)
 - [ ] **PORT-04**: User sees total value over the last 24 hours with a $10,000 line, gaps for invalid valuations and labeled session boundaries (PLAN 7, 10)
-- [ ] **PORT-05**: Portfolio value is recorded at startup, every 30 seconds and once when first fully priced, and kept 7 days (PLAN 7)
+- [ ] **PORT-05**: Portfolio value is recorded at startup, every 30 seconds and once when first fully priced (PLAN 7)
 
 ### Chat
 
