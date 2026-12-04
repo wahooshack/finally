@@ -1,7 +1,7 @@
 ---
 phase: 03-trading
-verified: 2026-12-03T16:40:00Z
-status: human_needed
+verified: 2026-12-04T06:30:00Z
+status: passed
 score: 5/5 must-haves verified
 covered_files:
   - ".planning/phases/03-trading/03-01-PLAN.md"
@@ -29,6 +29,8 @@ covered_files:
   - "backend/app/db/mutations.py"
   - "backend/app/portfolio/trading.py"
   - "backend/app/portfolio/valuation.py"
+  - "backend/tests/conftest.py"
+  - "backend/tests/portfolio/test_trade_atomicity.py"
   - "frontend/components/Header.tsx"
   - "frontend/components/PositionRow.tsx"
   - "frontend/components/PositionsPanel.tsx"
@@ -38,41 +40,50 @@ covered_files:
   - "frontend/lib/request.ts"
   - "frontend/lib/trade.ts"
   - "frontend/lib/valuation.ts"
+  - "frontend/lib/watchlist-load.ts"
+  - "frontend/lib/watchlist-mutations.ts"
+  - "frontend/lib/watchlist-selection.ts"
   - "frontend/lib/watchlist-state.ts"
+  - "frontend/lib/watchlist-store.ts"
   - "frontend/lib/watchlist-sync.ts"
-covered_digest: "v4:sha256:c1c7b7dca7a3d189b84aef7e582f50aeb833dbe76ffe95a7fe29c692a299c233"
+covered_digest: "v4:sha256:ad4a3a44fd7fa5b328ae3c8d79e41b4b4e463fd3092b21d2a7b84a4f7f7a48dc"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "Open http://localhost:8004 (container finally-review-03) at 1440 x 900 and at 1024 x 768. Buy and sell fractional shares by mouse and by keyboard only, use Sell all, remove a held ticker from the watchlist and buy it again, then stop the container for 70 seconds and start it again."
-    expected: "Trade panel, message region, Positions table, Profit and header values look as in 03-UI-SPEC.md; nothing overlaps, wraps or jumps; stale holdings say so and pause trading while the stream is down; after the restart holdings show Unavailable until prices return, then everything is current again."
-    why_human: "Appearance and feel, and a 70 second stop/start of a real container, are a judgment that tests do not assert (harvested from the 03-08 human-check; not yet performed)."
-  - test: "At 1024 x 768 with at least three holdings, find and use the Positions table."
-    expected: "Positions is reachable by scrolling the center column (layout.spec.ts asserts the column scrolls at 1024 x 768) and its rows, Sell all buttons and sticky header are usable there."
-    why_human: "03-UI-REVIEW.md scored this 2/4 because Positions starts at y=632 in a 768px viewport and the page itself does not scroll; the review ran with no holdings and did not exercise the scrolling column. Whether the scroll is discoverable enough is a UX judgment."
+re_verification:
+  previous_status: human_needed
+  previous_score: 5/5
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+  note: "Regenerated after quick tasks 261203-vdu, -w05, -w06, -wmb changed covered files. Previous report had no gaps; its two human items are now UAT-passed."
+advisory:
+  - finding: "WR-01 (03-REVIEW.md): applyTrade stamps a one-position patch with the full state_version, so a change from another tab committed between the applied version and this trade can be briefly missing from holdings/total and the SSE-driven refetch is suppressed"
+    category: other
+    reason: "Needs two tabs trading at once (cross-tab sync is UI-03, Phase 6). Self-heals: executeTrade always follows a 200 with reload() -> GET /api/portfolio, and reducePortfolio accepts an equal version, so the full answer overwrites the patch. Not a success-criterion breaker. Fix in 03-REVIEW.md (require body.state_version === state.version + 1) is cheap and recommended before Phase 6."
+    evidence_status: "code reading; no failing test"
 ---
 
 # Phase 3: Trading Verification Report
 
 **Phase Goal:** As a trader, I want to buy and sell at live prices, so that I can run a simulated portfolio.
-**Verified:** 2026-12-03T16:40:00Z
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-04T06:30:00Z
+**Status:** passed
+**Re-verification:** Yes, regeneration after post-phase quick tasks (the prior report had no gaps)
 **Mode:** mvp (goal is a well-formed user story)
 
-All five roadmap success criteria are backed by code I read and by tests I ran myself. No gap blocks the goal. The status is `human_needed` only because the end-of-phase human check from 03-08 has not been performed.
+All five roadmap success criteria hold at HEAD (b30b8f2). The two human checks that kept the previous report at `human_needed` were performed by the user on 2026-12-04 and both passed (03-UAT.md, 2 passed, 0 issues). The human verification section is empty, so `passed` is valid. One new review warning (WR-01) is judged advisory, see below.
 
-## User Flow Coverage
+## What changed since the previous report
 
-User story: "As a trader, I want to buy and sell at live prices, so that I can run a simulated portfolio."
+| Quick task | Change | Effect on verification |
+|------------|--------|------------------------|
+| 261203-vdu | `applyTrade` applies a 200 trade response to `portfolioStore` before the refetch | Strengthens criterion 1 (header/Positions update at once); introduces WR-01 (advisory) |
+| 261203-w05 | Trade message split into always-mounted `role=alert` / `role=status` spans; stable paused text; Sell all `aria-describedby` | Closes old WR-03; criterion 3 and 5 texts unchanged, E2E re-run green |
+| 261203-w06 | Rollback and overlapping-trade tests (`test_trade_atomicity.py`); `value_portfolio` total in one `math.fsum`; conftest loop hook | Closes old WR-01 for manual trades; criterion 5 total logic unchanged in meaning |
+| 261203-wmb | `watchlist-sync.ts` split into store/selection/load/mutations modules behind a facade | Moves only; criterion 4 specs re-run green |
+| 261203-weh | Documentation only (PLAN/REQUIREMENTS/ROADMAP scope cuts) | None |
 
-| Step | Expected | Evidence | Status |
-|------|----------|----------|--------|
-| Enter ticker and quantity, press Buy | Instant fill at the fresh quote; inline outcome "Bought N T at P." | `frontend/components/TradePanel.tsx:55-58` calls `submitTrade`, which calls `executeTrade` (`portfolio-sync.ts:185`), then `POST /api/portfolio/trade` (`backend/app/api/portfolio.py:49`), then `apply_trade` (`backend/app/portfolio/trading.py:101`). Ran `trade.fixture.spec.ts` "buys and sells from the trade bar and reads each outcome": pass | ✓ |
-| See cash, Total, Profit, positions update | Header Total/Cash and Positions rows follow the portfolio store and live quotes | `portfolio-sync.ts:49` reloads `GET /api/portfolio` after a trade; `Header.tsx` `TotalSlot`/`CashSlot`; `PositionsPanel.tsx` Summary. Ran `portfolio-header.fixture.spec.ts` and `positions.fixture.spec.ts` "holdings show live values, profit...": pass | ✓ |
-| Sell part, then Sell all | Partial sell keeps the row; Sell all closes it exactly | `portfolio-sync.ts:203` `sellAll` posts the stored double unformatted; `trading.py:91` closes only on `quantity == held`. Ran "a partial sell keeps the row in place" and "Sell all after buying 0.1 and 0.2 closes the position exactly": pass | ✓ |
-| Rejected trade | Specific inline reason, nothing changed | `trading.py:46-74` check order; `trade.ts:79` shows the backend `detail`. `test_trade.py` and `trade.fixture.spec.ts` "an untracked ticker ... gets the server's reason": pass | ✓ |
-| Outcome: run a simulated portfolio | A user can open positions, hold them, remove/re-buy tickers, close them, with correct cash and P&L at live prices | All of the above end to end; 546 backend and 365 frontend tests pass, 8 + 19 + 3 E2E specs re-run by me pass | ✓ |
+Old warnings WR-02 and WR-03 of the previous report are fixed (disposition file and code: `applyTradeResponse` in `portfolio-sync.ts:96-100`, `liveRole` and split spans in `TradePanel.tsx`).
 
 ## Goal Achievement
 
@@ -80,122 +91,124 @@ User story: "As a trader, I want to buy and sell at live prices, so that I can r
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | User buys fractional shares from the trade bar with an instant fill at the fresh price; cash, total value, profit and the positions table update, and keep updating live | ✓ VERIFIED | `apply_trade` fills one captured quote (`route: market.capture_quote(body.ticker)` inside `mutate`, memory only); `_fill` handles fractional quantity, weighted avg on buys only. Frontend: `valuePortfolio` computes Total from live `quotesStore` prices; `PositionRow` cells subscribe to `quotesStore`/`clockStore`. `StrictFloat` accepts fractions. E2E "buys and sells..." and "total follows the streamed price" pass. |
-| 2 | User sells part of a holding, and Sell all closes the position exactly | ✓ VERIFIED | `trading.py:91` `new_quantity = 0.0 if quantity == held else held - quantity`; `trading.py:122` deletes the row only at exactly 0; residuals kept. `sellAll` sends `holding.quantity` unformatted. E2E "Sell all after buying 0.1 and 0.2 closes the position exactly" (0.1+0.2 = 0.30000000000000004) pass; `test_trade.py::test_full_sell_answers_position_null` in the 153 targeted backend tests pass. |
-| 3 | A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code | ✓ VERIFIED | Order in `_check`: sell of unheld then buy of untracked (ticker state), then `unavailable`/`stale`, then cash/shares, then precision (`_fill`), all before the first write. Matrix test in `test_trading.py` asserts the four tables are unchanged on every rejection. `app/api/errors.py` installs JSON handlers for HTTP, validation (422), SQLite busy (503) and any exception (500); `create_not_found_router()` is included last (`main.py:59`) so unknown `/api` paths are JSON 404. `test_error_contract.py` 26 cases pass. |
-| 4 | User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says | ✓ VERIFIED | `trading.py:133-139` inserts the watch row via `insert_watch_row` in the same transaction with one `state_version` bump; `heldStore` feeds `isDisplayed` and `resolveSelection(selected, tickers, held)` (`watchlist-sync.ts:66,156`), with a `heldStore` subscription (`:175`). `test_portfolio.py` held-removal test and `held.fixture.spec.ts` (3 tests) pass. |
-| 5 | When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled | ✓ VERIFIED (behavior exercised) | Backend: `value_portfolio` keeps every holding, nulls totals unless fresh. Frontend: `statusOf` = `effectiveStatus` of server status and local age on the shared clock (`quote-status.ts`, never upgrades); `PositionRow` sub-row for stale/unavailable; `valuePortfolio` returns null total/profit; `tradeGate` pauses Buy/Sell with `aria-disabled`; Sell all paused. I ran `positions.spec.ts` "a holding ages into Stale on the local clock while the stream is closed", "an unavailable holding stays listed...", `trade.spec.ts` "a quote that ages past 60 s pauses trading while the stream is down", and `trade.fixture.spec.ts` stale/no-quote pause: all pass. |
+| 1 | User buys fractional shares from the trade bar with an instant fill at the fresh price; cash, total value, profit and the positions table update, and keep updating live | VERIFIED | `TradePanel` -> `submitTrade` -> `executeTrade` -> `POST /api/portfolio/trade` -> `apply_trade` (one captured quote in the transaction). On 200, `applyTradeResponse` updates the store at once, then `reload()` GETs `/api/portfolio`. Total follows streamed quotes via `valuePortfolio`. E2E `trade.fixture.spec.ts` "buys and sells from the trade bar" and `portfolio-header.fixture.spec.ts` pass (27 fixture specs, below). |
+| 2 | User sells part of a holding, and Sell all closes the position exactly | VERIFIED | `trading.py` closes only when `quantity == held`; `sellAll` sends the stored double unformatted (`portfolio-sync.ts:219`). `positions.fixture.spec.ts` "Sell all after buying 0.1 and 0.2 closes the position exactly" and the partial-sell spec pass. |
+| 3 | A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code | VERIFIED | `tradeOutcomeMessage` shows the backend `detail` for 400; `_check` order and four-table-unchanged matrix in `backend/tests/portfolio`; `errors.py` JSON handlers; `test_error_contract.py`. 158 backend tests in the trading subset pass; `trade.spec.ts` 409/503/422/500 and untracked-ticker specs pass. |
+| 4 | User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says | VERIFIED | `apply_trade` inserts the watch row in the same transaction with one version bump; `heldStore` feeds `isDisplayed` and `resolveSelection`. After the watchlist split the modules were checked: `watchlist-sync.ts` is an 8-line facade re-exporting the same public names from `watchlist-store/-selection/-load/-mutations`; `held.fixture.spec.ts` (3) passes. |
+| 5 | When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled | VERIFIED (behavior exercised) | Behavior-dependent. Backend `value_portfolio` keeps every holding and nulls total/profit unless fresh. Frontend `tradeGate` pauses Buy/Sell; Sell all aria-disabled. Run by me: `positions.spec.ts` "ages into Stale on the local clock while the stream is closed", "unavailable holding stays listed", `trade.spec.ts` "ages past 60 s pauses trading while the stream is down", fixture stale/no-quote pause specs: all pass. |
 
-**Score:** 5/5 truths verified, 0 present but behavior-unverified.
-
-Truth 5 is behavior-dependent (local ageing while the stream is closed). It is not accepted on symbol presence: the named specs above exercise it and pass.
+**Score:** 5/5 truths verified, 0 present-but-behavior-unverified. No `coincidental-reliance` flags.
 
 ### Deferred Items
 
-Items not part of Phase 3 but seen during verification, each addressed later in the roadmap.
-
 | # | Item | Addressed In | Evidence |
 |---|------|--------------|----------|
-| 1 | Concurrent overspend/oversell proof, injected write failure rollback (WR-01) | Phase 6 | ROADMAP Phase 3 "Also builds": "TRADE-05, Phase 6"; REQUIREMENTS maps TRADE-05 to Phase 6 |
-| 2 | Heatmap, P&L chart, Trades panel, AI Chat are placeholders in `frontend/app/page.tsx` | Phases 4, 5 | REQUIREMENTS traceability: PORT-03/04/05, TRADE-06 (Phases 4, 5), CHAT-* (5, 6) |
-| 3 | Trade/watchlist sync between tabs | Phase 6 | UI-03 mapped to Phase 6 |
+| 1 | Manual/chat overlap proof for trades (TRADE-05) | Phase 6 | ROADMAP Phase 3 "Also builds"; REQUIREMENTS maps TRADE-05 to Phase 6. Manual-trade overlap and rollback are already covered by `test_trade_atomicity.py`. |
+| 2 | Cross-tab trade/watchlist sync (UI-03) | Phase 6 | ROADMAP "Also builds"; relevant to WR-01 |
+| 3 | Heatmap, P&L chart, Trades panel, Chat placeholders on `page.tsx` | Phases 4, 5 | REQUIREMENTS PORT-03/04/05, TRADE-06, CHAT-* |
+
+### Advisory (New Scope, Unevidenced)
+
+| # | Finding | Category | Why Advisory |
+|---|---------|----------|--------------|
+| 1 | WR-01 `applyTrade` stamps one-position patch with full `state_version` | other | Requires a concurrent second-tab commit (cross-tab is Phase 6); self-repairs via the post-trade GET; no failing test |
+
+**Judgment on WR-01.** I read `portfolio-state.ts:50-59` and `portfolio-sync.ts:96-100, 207-209`. The reviewer's mechanism is real: if another tab committed V+1 and this tab's trade is V+2, `applyTrade` writes cash(V+2) with the old holdings list, stamps V+2, so a later `feed_status` carrying V+2 no longer triggers a refetch. It does not break a success criterion, for three reasons from code:
+1. Single-tab use (every roadmap criterion) gives contiguous versions, so the patch is exact.
+2. In the two-tab case `executeTrade` always calls `reload()` after a 200 (`refetchAfter` is true), and `reducePortfolio` rejects only `event.version < state.version` (equal passes), so the GET repairs it. The one delay is when `retryTimer` is already pending, bounded by the 3 s retry loop, and only when the portfolio load was already failing.
+3. Server state is never wrong; the only exposure is a transient display mismatch, and Sell all still goes through server-side oversell rejection.
+Recommend the one-line contiguity guard from 03-REVIEW.md with three tests, ideally before Phase 6 tab sync. Not a gap.
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `backend/app/portfolio/trading.py` | `apply_trade`, check order, precision guards | ✓ VERIFIED | 162 lines, substantive, called from the route |
-| `backend/app/portfolio/valuation.py` | Pure `value_portfolio` | ✓ VERIFIED | 54 lines, used by `GET /api/portfolio` |
-| `backend/app/api/portfolio.py` | `GET /api/portfolio`, `POST /api/portfolio/trade` | ✓ VERIFIED | Included in `create_app` before the not-found router |
-| `backend/app/api/errors.py` | JSON error contract | ✓ VERIFIED | Installed and ordered correctly in `main.py:53-59` |
-| `frontend/lib/valuation.ts`, `portfolio-state.ts`, `portfolio-sync.ts`, `trade.ts`, `request.ts` | Pure rules, guarded store, resend | ✓ VERIFIED | Imported by components; tests pass |
-| `frontend/components/TradePanel.tsx`, `PositionsPanel.tsx`, `PositionRow.tsx`, `Header.tsx` | UI | ✓ VERIFIED | Mounted in `frontend/app/page.tsx` (TradePanel, PositionsPanel); Header slots call `headerTotal`/`headerCash` |
+| `backend/app/portfolio/trading.py` | `apply_trade`, check order, precision guards | VERIFIED | Called from the trade route; unchanged by quick tasks |
+| `backend/app/portfolio/valuation.py` | Pure `value_portfolio` | VERIFIED | 54 lines; one `math.fsum([cash, *market_values])` only when status is fresh; used by `GET /api/portfolio` |
+| `backend/app/api/portfolio.py`, `errors.py`, `db/mutations.py` | Routes, JSON error contract, `run_mutation` with `BEGIN IMMEDIATE` | VERIFIED | Wired in app factory |
+| `backend/tests/portfolio/test_trade_atomicity.py` | Rollback and overlap proofs | VERIFIED | In the 158-test run; SUMMARY records non-vacuity check (weakening `BEGIN IMMEDIATE` fails 3 tests) |
+| `frontend/lib/portfolio-state.ts`, `portfolio-sync.ts`, `trade.ts`, `valuation.ts`, `request.ts` | Guarded reducer, trade path, pure rules | VERIFIED | Substantive and imported by components; 379 unit tests pass |
+| `frontend/components/TradePanel.tsx`, `PositionsPanel.tsx`, `PositionRow.tsx`, `Header.tsx` | UI | VERIFIED | Mounted in `page.tsx`; live regions always mounted |
+| `frontend/lib/watchlist-{store,selection,load,mutations}.ts`, `watchlist-sync.ts` | Split of old 324-line module | VERIFIED | Facade has 0 definitions, 5 re-export lines |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|----|-----|--------|---------|
-| `TradePanel` | `POST /api/portfolio/trade` | `submitTrade` then `executeTrade` then `placeTrade` fetch | WIRED | `portfolio-sync.ts:138` |
-| Trade route | `apply_trade` | `run_mutation` callback with `capture_quote` | WIRED | `portfolio.py:55-70`, no await inside the transaction |
-| `apply_trade` | watchlist | `insert_watch_row` same connection | WIRED | `trading.py:138` |
-| `GET /api/portfolio` | frontend store | `get()` then `reducePortfolio`, `seedPositionQuotes`, `heldStore` | WIRED | `portfolio-sync.ts:49-88` |
-| `stream-client` | portfolio store | `restartPortfolio()` on new session, `onPortfolioVersion()` on each `feed_status` | WIRED | `stream-client.ts:64,69` |
-| `PositionRow` Sell all | trade path | `sellAll` then `executeTrade` | WIRED | `PositionRow.tsx:103` |
-| `heldStore` | selection and series pruning | `resolveSelection`, `isDisplayed` | WIRED | `watchlist-sync.ts:66,156,175` |
+| `TradePanel` | `POST /api/portfolio/trade` | `submitTrade` -> `executeTrade` -> `placeTrade` | WIRED | `portfolio-sync.ts:141-148, 183-213` |
+| `executeTrade` | `portfolioStore` / `heldStore` | `applyTradeResponse` -> `publish` | WIRED | Generation and version guarded |
+| `executeTrade` | `GET /api/portfolio` and watchlist | `reload()` after any outcome that may have committed | WIRED | `refetchAfter` in `trade.ts` |
+| Trade route | `apply_trade` | `run_mutation` callback with `capture_quote`, no await inside | WIRED | `portfolio.py` |
+| `apply_trade` | watchlist | `insert_watch_row`, same connection, one version bump | WIRED | `trading.py` |
+| `PositionRow` Sell all | trade path | `sellAll` -> `executeTrade`; `aria-describedby` to `position-status-text-{T}` or `trade-message` | WIRED | w05 |
+| `heldStore` | selection and series pruning | `resolveSelection`, `isDisplayed` via facade | WIRED | `held.fixture.spec.ts` |
+| `stream-client` | portfolio store | `restartPortfolio()`, `onPortfolioVersion()` | WIRED | `positions.spec.ts` new-session and version specs pass |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 |----------|---------------|--------|--------------------|--------|
-| `PositionsPanel` rows | `positions` | `GET /api/portfolio`, `read_portfolio` SQL | Yes | ✓ FLOWING |
-| `PositionRow` price/P&L | `quotesStore` | SSE frames + `seedPositionQuotes` | Yes | ✓ FLOWING |
-| Header Total/Cash | `portfolioStore.cash/positions` + `quotesStore` | same | Yes | ✓ FLOWING |
-| Trade message | `tradeStore.message` | backend response `detail` or trade body | Yes | ✓ FLOWING |
+| `PositionsPanel` rows | `positions` | `GET /api/portfolio` (SQL) and applied trade response | Yes | FLOWING |
+| `PositionRow` price/P&L | `quotesStore` | SSE frames, `seedPositionQuotes` | Yes | FLOWING |
+| Header Total/Cash | `portfolioStore` + `quotesStore` | same | Yes | FLOWING |
+| Trade message | `tradeStore.message` | backend response `detail` / trade body | Yes | FLOWING |
 
-### Behavioral Spot-Checks (run by this verifier)
+### Behavioral Spot-Checks (run by this verifier at HEAD)
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Backend suite | `cd backend && uv run pytest -q` | 546 passed; `ruff check app tests` clean | ✓ PASS |
-| Frontend suite | `npm --prefix frontend test`; `run typecheck` | 365 passed; types generated, no errors | ✓ PASS |
-| Trading backend subset | `uv run pytest tests/portfolio tests/api/test_trade.py tests/api/test_portfolio.py tests/api/test_error_contract.py -q` | 153 passed | ✓ PASS |
-| Positions, Sell all, stale (fixture) | `E2E_PORT=8015 E2E_FIXTURE=1 bash test/run-local.sh positions.fixture.spec.ts` | 8 passed | ✓ PASS |
-| Held, trade, header (fixture) | `E2E_PORT=8015 E2E_LOCAL=1 E2E_FIXTURE=1 npm --prefix test test -- held.fixture.spec.ts trade.fixture.spec.ts portfolio-header.fixture.spec.ts` | 19 passed | ✓ PASS |
-| Stale while stream closed | `positions.spec.ts` / `trade.spec.ts` `-g "ages|stream is down|stream is closed|unavailable holding"` | 3 passed | ✓ PASS |
+| Trading backend subset | `cd backend && uv run pytest tests/portfolio tests/api/test_trade.py tests/api/test_portfolio.py tests/api/test_error_contract.py -q` | 158 passed, 1 warning (Starlette httpx deprecation, pre-existing) | PASS |
+| Backend lint | `uv run ruff check app tests` | All checks passed | PASS |
+| Frontend unit and types | `npm --prefix frontend test`; `run typecheck` | 18 files, 379 passed; types generated | PASS |
+| Trade, positions, stale-while-closed (local) | `bash test/run-local.sh trade.spec.ts positions.spec.ts` (builds static export, port 8010) | 17 passed | PASS |
+| Held, trade, header, positions (fixture) | `E2E_PORT=8015 E2E_LOCAL=1 E2E_FIXTURE=1 npm --prefix test test -- held.fixture.spec.ts trade.fixture.spec.ts portfolio-header.fixture.spec.ts positions.fixture.spec.ts` | 27 passed | PASS |
 
-My first attempt at the 19-test run omitted `E2E_LOCAL=1` and failed with ECONNREFUSED on port 8000. That was my invocation, not the product; the rerun with the flag passed. I did not re-run the full local, container and smoke suites; the 153/30/155 and `SMOKE OK` figures come from the 03-08 SUMMARY and the orchestrator and are not independently verified here.
+The orchestrator's full runs (backend 551 passed, frontend 379 passed, typecheck clean) agree with my subset runs. I did not re-run the container smoke or the watchlist/tab-sync/restart specs; wmb's SUMMARY records 68 passed, 1 self-skipped for those, and the facade is moves only per the independent re-review. 03-UAT.md covers the real container.
 
 ### Probe Execution
 
-Step 7c: SKIPPED. No probe scripts are declared by the plans or exist under `scripts/*/tests/`.
+Step 7c: SKIPPED. No probe scripts declared by the plans or present under `scripts/*/tests/`.
 
 ### Requirements Coverage
 
-Every ID in the union of plan `requirements:` frontmatter is a ROADMAP Phase 3 requirement. REQUIREMENTS.md traceability lists exactly these ten for Phase 3, so there are no orphans.
+Every one of the ten ROADMAP Phase 3 IDs appears in at least one plan's `requirements:` frontmatter, and REQUIREMENTS.md marks exactly these ten as Phase 3 / Complete. No orphans (the quick-task IDs UI-06, TRADE-05, PORT-05 etc. map to other phases and are not claimed here).
 
 | Requirement | Source Plans | Description | Status | Evidence |
 |-------------|--------------|-------------|--------|----------|
-| TRADE-01 | 03-01, 03-02, 03-06, 03-08 | Buy fractional shares at the fresh price, instant fill | ✓ SATISFIED | `apply_trade`, `TradePanel`; E2E buy path |
-| TRADE-02 | 03-01, 03-03, 03-10, 03-08 | Sell held shares; Sell all closes exactly | ✓ SATISFIED | `trading.py:91,122`; Sell all 0.1+0.2 E2E |
-| TRADE-03 | 03-01, 03-02, 03-06, 03-08 | Rejection shown inline, in order, nothing changed | ✓ SATISFIED | `_check` order; matrix test; `trade.ts:79` |
-| TRADE-04 | 03-02, 03-07, 03-08 | Buy of held-but-unwatched relists in same transaction | ✓ SATISFIED | `trading.py:133-139`; `held.fixture.spec.ts` re-buy |
-| PORT-01 | 03-03, 03-04, 03-05, 03-09, 03-08 | Live cash, total, profit; total/profit blank unless all fresh | ✓ SATISFIED | `valuation.py:47`, `valuation.ts:60`; header specs |
-| PORT-02 | 03-03, 03-05, 03-09, 03-08 | Positions table; stale/unavailable kept and labeled | ✓ SATISFIED | `PositionRow` sub-row; `positions*.spec.ts` |
-| PLAT-04 | 03-02, 03-08 | Every API error JSON `{"detail": string}` | ✓ SATISFIED | `errors.py`; `test_error_contract.py` 26 cases |
-| WATCH-03 | 03-03, 03-04, 03-07, 03-08 | Remove a held ticker; price keeps streaming | ✓ SATISFIED | `test_portfolio.py` held removal; `held.fixture.spec.ts` |
-| WATCH-06 | 03-05, 03-07, 03-08 | Select ticker; fallback when it leaves the list | ✓ SATISFIED | `resolveSelection` held-aware; held spec |
-| UI-05 | 03-05, 03-06, 03-08 | Quotes go stale and trading disabled, even disconnected | ✓ SATISFIED | `effectiveStatus`, `tradeGate`; disconnected specs ran green |
+| TRADE-01 | 03-01, 03-02, 03-06, 03-08 | Buy fractional shares at the fresh price, instant fill | SATISFIED | `apply_trade`, `TradePanel`; buy E2E |
+| TRADE-02 | 03-01, 03-02, 03-03, 03-08, 03-10 | Sell held shares; Sell all closes exactly | SATISFIED | `trading.py` exact-zero close; 0.1+0.2 Sell all E2E |
+| TRADE-03 | 03-01, 03-02, 03-06, 03-08 | Rejection shown inline, in order, nothing changed | SATISFIED | `_check` order, matrix test, `tradeOutcomeMessage` |
+| TRADE-04 | 03-02, 03-07, 03-08 | Buy of held-but-unwatched relists in same transaction | SATISFIED | `insert_watch_row`; `held.fixture.spec.ts` |
+| PORT-01 | 03-03, 03-04, 03-05, 03-08, 03-09 | Live cash/total/profit; blank unless all fresh | SATISFIED | `valuation.py`, `valuation.ts`; header specs |
+| PORT-02 | 03-03, 03-05, 03-08, 03-09 | Positions table; stale/unavailable kept and labeled | SATISFIED | `PositionRow`; `positions*.spec.ts` |
+| PLAT-04 | 03-02, 03-08 | Every API error JSON `{"detail": string}` | SATISFIED | `errors.py`; `test_error_contract.py` |
+| WATCH-03 | 03-03, 03-04, 03-07, 03-08 | Remove a held ticker; price keeps streaming | SATISFIED | held removal tests |
+| WATCH-06 | 03-05, 03-07, 03-08 | Select ticker; PLAN fallback | SATISFIED | `resolveSelection` held-aware |
+| UI-05 | 03-05, 03-06, 03-08 | Quotes go stale, trading disabled, even disconnected | SATISFIED | `effectiveStatus`, `tradeGate`; disconnected specs green |
 
 ### Anti-Patterns Found
 
-Debt-marker scan (`TBD|FIXME|XXX|TODO|HACK`) over `frontend/lib`, `frontend/components`, `frontend/app` and `backend/app`: no matches. No stub returns, `dangerouslySetInnerHTML`, or hollow props found in the files read. `page.tsx` still contains `Placeholder` panels for Heatmap, P&L, Trades and AI Chat; these belong to later phases and are not Phase 3 deliverables.
+Debt-marker scan (`TBD|FIXME|XXX|TODO|HACK`) over `frontend/lib`, `frontend/components`, `frontend/app`, `backend/app`: no matches. No stub returns or hollow props. `page.tsx` placeholders for Heatmap, P&L, Trades, Chat belong to later phases.
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `frontend/lib/portfolio-sync.ts` | 107-110 | `refetchPortfolio` returns early while a retry timer is pending (WR-02, open) | ⚠️ Warning | After a trade the header/Positions can lag the "Bought" message by up to 3 s only when the portfolio load was already failing; self-heals via the retry loop. Not a goal blocker |
-| `frontend/components/TradePanel.tsx` | 116-121 | `role="alert"` also announces the ticking "Trading paused" info text (WR-03, open) | ⚠️ Warning | Screen-reader noise; keyboard/a11y pass belongs to UI-06 (Phase 7) |
-| `frontend/lib/portfolio-sync.ts` | 203-207 | Sell all uses the last applied quantity, stale after another tab's change (IN-02) | ℹ️ Info | The server rejects an oversell, and Sell all that leaves a residual is reported, so no money is misstated; tab sync is Phase 6 |
-| `frontend/lib/trade.ts` | 75 | Two unused parameters (IN-01) | ℹ️ Info | Dead parameters only |
+| `frontend/lib/portfolio-state.ts` | 50-59 | WR-01: patch stamped with full `state_version` | Warning (advisory) | See judgment above; not a goal blocker |
+| `frontend/lib/trade.ts` | 75 | IN-01: two unused parameters | Info | Dead params |
+| `frontend/lib/portfolio-sync.ts` | 219-223 | IN-02: Sell all uses last applied quantity | Info | Server rejects oversell; narrowed by vdu |
+| `test/playwright.config.ts` | 24 | IN-03: `channel: "chrome"` vs Chromium-only guidance | Info | Test infra only |
+| `test/tests/trade*.spec.ts`, `positions.fixture.spec.ts` | various | IN-04: fixed sleeps for negative assertions | Info | Possible vacuous passes |
+| `frontend/lib/valuation.ts` | 61 | IN-05: `cash + stableSum(rows)` differs from backend single `fsum` by 1 ulp in rare cases | Info | Hidden by 2-decimal display; backend value is authoritative |
+| `backend/tests/portfolio/test_trade_atomicity.py` | 80-82 | IN-06: fixed 50 ms sleep, swallowed thread exceptions | Info | Test robustness only; final outcome assertions still catch overspend |
 
 ### Human Verification Required
 
-#### 1. Review-container walk-through (from 03-08 human-check)
-
-**Test:** Open http://localhost:8004 (container `finally-review-03`, confirmed running at 127.0.0.1:8004) at 1440 x 900 and 1024 x 768. Buy and sell fractional shares by mouse and by keyboard only, use Sell all, remove a held ticker and buy it again, then stop the container for 70 seconds and start it again.
-**Expected:** Trade panel, message region, Positions table, Profit and header values look as in `03-UI-SPEC.md`; nothing overlaps, wraps or jumps; stale holdings say so and pause trading while the stream is down; after restart holdings show Unavailable until prices return, then recover.
-**Why human:** Appearance and feel, and the stop/start of a real container. Not performed.
-
-#### 2. Positions reachability at 1024 x 768
-
-**Test:** With three or more holdings at 1024 x 768, locate and use the Positions table.
-**Expected:** It is reachable by scrolling the center column and fully usable there.
-**Why human:** 03-UI-REVIEW.md rated Visuals 2/4 because Positions starts at y=632 in a 768px viewport and the page does not scroll. I checked the code: the center column carries `overflow-y-auto` (`frontend/app/page.tsx`, since Phase 1) and `layout.spec.ts` asserts it scrolls at 1024 x 768, so the panel is reachable, not lost. The review ran with no holdings. Whether the scroll is discoverable is a UX call, so I am not treating it as a gap.
+None. Both items from the previous report were completed by the user on 2026-12-04 (03-UAT.md: "Walk through trading on the review container ... including a 70 second stop and start": pass; "Positions table is reachable and usable at 1024 x 768 with three or more holdings": pass).
 
 ### Gaps Summary
 
-No gaps. All five roadmap success criteria and all ten phase requirement IDs are satisfied by code I read and tests I ran. The remaining open items are the two human checks above and the non-blocking review warnings WR-02 and WR-03, which can be fixed at the developer's discretion. WR-01 (concurrency test) is correctly deferred to Phase 6 as TRADE-05.
+No gaps. All five roadmap success criteria and all ten requirement IDs are satisfied at HEAD by code read and tests I ran. The post-phase quick tasks fixed three earlier warnings and introduced no regression; the only new finding, WR-01, is advisory and self-healing. Open info items IN-01 to IN-06 are cleanup candidates, none blocking.
 
 ---
 
-_Verified: 2026-12-03T16:40:00Z_
+_Verified: 2026-12-04T06:30:00Z_
 _Verifier: Claude (gsd-verifier)_
