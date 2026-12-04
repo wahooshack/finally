@@ -1,5 +1,5 @@
 /** Pure rules for applying portfolio answers: version and generation guards, and the held set. */
-import type { Holding } from "./types";
+import type { Holding, TradeResponse } from "./types";
 
 export interface PortfolioState {
   /** null until the first applied portfolio */
@@ -33,6 +33,29 @@ export function reducePortfolio(state: PortfolioState, event: PortfolioEvent): P
     stale: false,
     loadFailed: false,
   };
+}
+
+function withTraded(positions: Holding[], body: TradeResponse): Holding[] {
+  const others = positions.filter((holding) => holding.ticker !== body.trade.ticker);
+  if (body.position === null) return others;
+  const { ticker, quantity, avg_cost } = body.position;
+  return [...others, { ticker, quantity, avg_cost }].sort((a, b) => (a.ticker < b.ticker ? -1 : 1));
+}
+
+/**
+ * Apply a committed trade response: the traded position is merged into the held list and the result goes
+ * through reducePortfolio, so an older version or another generation is discarded. Before the first load
+ * nothing is applied, since the response carries one position only.
+ */
+export function applyTrade(state: PortfolioState, body: TradeResponse, generation: number): PortfolioState {
+  if (state.positions === null) return state;
+  return reducePortfolio(state, {
+    type: "response",
+    generation,
+    version: body.state_version,
+    cash: body.cash_balance,
+    positions: withTraded(state.positions, body),
+  });
 }
 
 /** Held tickers in the API (ticker) order; empty before the first load. */

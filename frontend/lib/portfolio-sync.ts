@@ -1,5 +1,5 @@
 import { createStore, heldStore, quotesStore, seedPositionQuotes } from "./market-store";
-import { heldTickers, reducePortfolio, type PortfolioState } from "./portfolio-state";
+import { applyTrade, heldTickers, reducePortfolio, type PortfolioState } from "./portfolio-state";
 import { withOneRetry } from "./request";
 import { pruneSeries } from "./series";
 import { normalizeTicker } from "./ticker";
@@ -81,10 +81,22 @@ async function get(): Promise<void> {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   quotesStore.set(seedPositionQuotes(quotesStore.get(), body.positions));
+  publish(next);
+}
+
+/** Make an applied state visible: the held set follows its holdings and series nobody displays go. */
+function publish(next: PortfolioState) {
   const held = heldTickers(next.positions);
   if (!sameList(held, heldStore.get())) heldStore.set(held);
   portfolioStore.set(next);
   pruneSeries(isDisplayed);
+}
+
+/** Apply a committed trade at once; the retry timer is left alone, a GET still reconciles. */
+function applyTradeResponse(body: TradeResponse, generation: number) {
+  const before = portfolioStore.get();
+  const next = applyTrade(before, body, generation);
+  if (next !== before) publish(next);
 }
 
 /** First load; returns the cleanup that stops the retry timer and drops answers still in flight. */
@@ -190,7 +202,11 @@ export async function executeTrade(
 ): Promise<"ok" | "failed"> {
   if (tradeStore.get().pending) return "failed";
   tradeStore.set({ pending: true, pressed, message: pendingMessage(side, ticker) });
+  const generation = portfolioStore.get().generation;
   const outcome: TradeOutcome = await withOneRetry((id) => placeTrade(ticker, side, quantity, id));
+  if (outcome.kind === "answer" && outcome.code === 200 && outcome.body && "trade" in outcome.body) {
+    applyTradeResponse(outcome.body, generation);
+  }
   tradeStore.set({ pending: false, pressed: null, message: tradeOutcomeMessage(side, ticker, outcome) });
   if (refetchAfter(outcome)) reload();
   return outcome.kind === "answer" && outcome.code === 200 ? "ok" : "failed";
