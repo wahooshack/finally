@@ -39,11 +39,13 @@ test("buys and sells from the trade bar and reads each outcome", async ({ page, 
   await trade(page, "aapl", "1", "buy");
   await expect(message).toHaveText("Bought 1 AAPL at 190.50.");
   await expect(message).toHaveAttribute("data-tone", "success");
+  await expect(message.locator('[role="status"]')).toHaveText("Bought 1 AAPL at 190.50.");
 
   expect(await publish(request, "AAPL", 190.5)).toBe(true);
   await trade(page, "AAPL", "51.5", "buy");
   await expect(message).toHaveText("Not enough cash to buy that much AAPL. Buy fewer shares.");
   await expect(message).toHaveAttribute("data-tone", "error");
+  await expect(message.locator('[role="alert"]')).toHaveText("Not enough cash to buy that much AAPL. Buy fewer shares.");
 
   await trade(page, "AAPL", "0.5", "sell");
   await expect(message).toHaveText("Sold 0.5 AAPL at 190.50.");
@@ -187,7 +189,7 @@ test("a stale quote pauses trading with its age", async ({ page, request }) => {
 
   await page.getByTestId("trade-ticker").fill("AAPL");
   await expect(buy(page)).toHaveAttribute("aria-disabled", "true", { timeout: 5000 });
-  await expect(message(page)).toHaveText(/^AAPL quote is stale, \d+[smhd] old\. Trading paused\.$/);
+  await expect(message(page)).toHaveText(/^AAPL quote is stale\. Trading paused\. Quote age \d+[smhd]\.$/);
   await expect(message(page)).toHaveAttribute("data-tone", "info");
   await page.getByTestId("trade-quantity").fill("1");
   await buy(page).evaluate((el) => el.click());
