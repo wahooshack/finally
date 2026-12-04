@@ -52,6 +52,14 @@ def test_case(case):
     json.dumps(result, allow_nan=False)
 
 
+def test_cash_and_market_values_share_one_stable_sum():
+    """PLAN 8 stable summation (audit F-5): cash joins the fsum, so 0.3 + 0.1 + 0.2 is exactly 0.6."""
+    snap = snapshot({"AAPL": {"price": 0.1, "status": "fresh"}, "MSFT": {"price": 0.2, "status": "fresh"}})
+    result = value_portfolio(0.3, [("AAPL", 1.0, 0.1), ("MSFT", 1.0, 0.2)], snap)
+    assert result["total_value"] == 0.6
+    assert result["profit"] == 0.6 - 10000.0
+
+
 def test_position_rows_carry_their_cost_basis():
     snap = snapshot({"AAPL": {"price": 200.0, "status": "fresh"}})
     result = value_portfolio(0.0, [("AAPL", 2.0, 150.0)], snap)
