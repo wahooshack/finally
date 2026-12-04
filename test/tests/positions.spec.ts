@@ -95,6 +95,10 @@ test("an unavailable holding stays listed with dashes, a sub-row and a blank tot
   await expect(id(page, "position-pnl-pct-AAPL")).toHaveText("--");
   await expect(id(page, "position-qty-AAPL")).toHaveText("2");
   await expect(id(page, "position-status-AAPL")).toHaveText("Unavailable. No quote yet. Trading paused.");
+  await expect(id(page, "position-sell-all-AAPL")).toHaveAttribute("aria-describedby", "position-status-text-AAPL");
+  await expect(id(page, "position-sell-all-AAPL")).toHaveAccessibleDescription(
+    "Unavailable. No quote yet. Trading paused.",
+  );
   await expect(id(page, "positions-profit")).toHaveText("--");
   await expect(id(page, "positions-valuation")).toHaveText("Unavailable");
   await expect(totalBlank(page)).toHaveText("--");
@@ -105,6 +109,7 @@ test("a holding ages into Stale on the local clock while the stream is closed", 
   await expect(id(page, "position-row-AAPL")).toHaveAttribute("data-status", "fresh");
   await expect(id(page, "positions-profit")).toHaveText("+$20.00");
   await expect(id(page, "header-total")).toHaveText("$10,020.00");
+  await expect(id(page, "position-sell-all-AAPL")).not.toHaveAttribute("aria-describedby");
   await emit(page, "open");
   await closeStream(page);
 
@@ -116,6 +121,9 @@ test("a holding ages into Stale on the local clock while the stream is closed", 
   await expect(id(page, "positions-profit")).toHaveText("--");
   await expect(id(page, "positions-valuation")).toHaveText("Stale");
   await expect(totalBlank(page)).toHaveText("--");
+  await expect(id(page, "position-sell-all-AAPL")).toHaveAccessibleDescription(
+    /^Stale, \d+[smhd] old\. Indicative\. Trading paused\.$/,
+  );
 });
 
 test("loading shows while the first answer is held, a failed first load retries every 3 s", async ({ page }) => {
