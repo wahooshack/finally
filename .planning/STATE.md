@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Trading
 status: executing
-stopped_at: "Phase 3 executed and verified; two human UAT checks pending"
-last_updated: "2026-12-04T04:29:00.634Z"
+stopped_at: Phase 3 executed and verified; two human UAT checks pending
+last_updated: "2026-12-04T04:38:15.908Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 03 execution started
-state_head: cea95a2b4d987a0aabb6a06faf2e9262b91d1a53
+state_head: 5be1daee6a90826ad1f3d2cc5ec434862b83d309
 progress:
   total_phases: 7
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 Phase: 03 (Trading) — HUMAN UAT PENDING
 Plan: 10 of 10 executed and verified
 Status: Awaiting the two human UAT checks in .planning/phases/03-trading/03-VERIFICATION.md (status human_needed)
-Last activity: 2026-12-03 - Completed quick task 261203-w05: Audit F-2: trade message live regions and Sell all describedby
+Last activity: 2026-12-03 - Completed quick task 261203-weh: Docs: scope cuts, invalid_quantity code, LLM spike record, STATE fix
 
 Progress: [███░░░░░░░] 29%
 
@@ -102,6 +102,7 @@ Still to settle during phase planning (see .planning/research/SUMMARY.md):
 | 261203-vdu | Audit F-1: apply committed trade response to the portfolio store | 2026-12-03 | e142d14 | [261203-vdu-fix-audit-f-1-apply-committed-trade-resp](./quick/261203-vdu-fix-audit-f-1-apply-committed-trade-resp/) |
 | 261203-w06 | Audit F-3 F-5 F-9: trade rollback and race tests, one fsum, asyncio loop hook | 2026-12-03 | 3c6028e | [261203-w06-audit-f-3-f-5-f-9-trade-concurrency-and-](./quick/261203-w06-audit-f-3-f-5-f-9-trade-concurrency-and-/) |
 | 261203-w05 | Audit F-2: trade message live regions and Sell all describedby | 2026-12-03 | cea95a2 | [261203-w05-audit-f-2-trade-message-live-region-and-](./quick/261203-w05-audit-f-2-trade-message-live-region-and-/) |
+| 261203-weh | Docs: scope cuts, invalid_quantity code, LLM spike record, STATE fix | 2026-12-03 | 5be1dae | [261203-weh-docs-scope-cuts-invalid-quantity-code-ll](./quick/261203-weh-docs-scope-cuts-invalid-quantity-code-ll/) |
 
 ## Deferred Items
 
