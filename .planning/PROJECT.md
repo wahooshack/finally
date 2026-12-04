@@ -40,17 +40,22 @@ Built in Phase 2 (2026-12-01, 393 backend, 241 Vitest, 133 local + 3 fixture + 1
 - ✓ Row sparklines and the selected-ticker main chart from the stream, bounded buffers — Phase 2
 - ✓ Restart detection by `session_id` with cache reset and an explaining strip; other-tab watchlist changes appear — Phase 2
 
+Built in Phase 3 (2026-12-03, 551 backend, 379 Vitest, trade/positions/held E2E specs, UAT 2/2 on 2026-12-04, verification 5/5):
+
+- ✓ Market-order trading on the shared write helper: PLAN check order, one captured quote per fill, exact liquidation, residuals kept, held-but-unwatched buy re-adds to the watchlist in the same transaction — Phase 3
+- ✓ Trade atomicity and race proofs: injected failure rolls everything back, overlapping buys and sells serialize — Phase 3 (manual/chat overlap remains Phase 6)
+- ✓ Portfolio valuation with fresh/stale/unavailable rules, `GET /api/portfolio`, JSON error contract on every route — Phase 3
+- ✓ Trade panel, Positions table with Sell all, live header Total/Cash/Profit, stale and unavailable holdings labeled with trading paused — Phase 3
+
 ### Active
 
 All of PLAN.md is v1:
 
-- [ ] Write transactions for trades and chat on the shared helper (PLAN 7)
-- [ ] Market-order trading with atomic transactions and per-ticker-state outcomes (PLAN 6, 7, 8)
-- [ ] Portfolio valuation, snapshots and history with stale/unavailable rules (PLAN 6, 7, 8)
-- [ ] Idempotent trade and chat mutations through client request IDs (PLAN 7)
-- [ ] AI chat with structured outputs, auto-executed actions, journaling and startup recovery (PLAN 7, 9)
-- [ ] Remaining terminal panels: heatmap, P&L, positions, trade bar, chat (PLAN 2, 10)
-- [ ] Multi-tab sync for portfolio and chat, stale-state handling in the UI (PLAN 6, 10)
+- [ ] Chat write transactions on the shared helper, idempotent through request IDs (PLAN 7)
+- [ ] Portfolio snapshots and history with stale/unavailable rules (PLAN 6, 7, 8)
+- [ ] AI chat with structured outputs, auto-executed actions, journaling; an interrupted chat is marked failed at startup (PLAN 7, 9)
+- [ ] Remaining terminal panels: heatmap, P&L, trade history, chat (PLAN 2, 10)
+- [ ] Multi-tab sync for trades and watchlist (chat is not synced between tabs) (PLAN 6, 10)
 - [ ] Main chart bound to the 1,000-point buffer (UI-07; review WR-03 deferred to Phase 6)
 - [ ] Keyboard operation, visible focus, text cues alongside color, functional at 1024 x 768 (PLAN 2)
 - [ ] Trade history panel and chat starter prompts (PLAN 8, 10)
@@ -72,7 +77,7 @@ All of PLAN.md is v1:
 
 ## Context
 
-- After Phase 2: the watchlist is editable (add/remove with request identity), every row has a sparkline, the selected ticker has a live chart, restarts are detected, and Host/Origin checks guard the app. Trading, portfolio panels, chat and start/stop scripts do not exist yet.
+- After Phase 3: the user trades from the trade bar and Positions table at live prices, with correct cash, positions and P&L, and stale or missing quotes pause trading. The heatmap, P&L chart, trade history, chat and start/stop scripts do not exist yet. The 2026-12-03 audit (`.planning/AUDIT.md`) applied fixes and scope cuts before Phase 4.
 - `planning/MARKET_DATA_SUMMARY.md` lists what the core does and what remains. `planning/MARKET_DATA_DESIGN.md` has implementation guidance, with code, for the remaining market work. Other files in `planning/` are reference material.
 - PLAN.md was amended on 2026-11-29 (see Key Decisions). The "Still to do" item in the market summary about pinning 3.13 is done (`backend/.python-version`).
 - A `.env` with `OPENROUTER_API_KEY` exists at the project root (gitignored).
@@ -113,6 +118,8 @@ All of PLAN.md is v1:
 | Ticker must contain a letter (PLAN.md section 8 amended) | Dots-only tickers could be added but never removed | Good: review WR-01 fixed |
 | Main chart does not reload on buffer trim | Reloading reset the user's pan every second | Deferred to UI-07 (Phase 6) |
 | Simulator remembers the last price of a removed ticker | A random reseed broke the retained session baseline | Good: re-add resumes, MKT-02 verified |
+| Scope cuts after the 2026-12-03 audit: no chat startup recovery (interrupted chat marked failed), no cross-tab chat sync, snapshots kept indefinitely, no LRU buffer cap | Keep the remaining phases simple for a single-user local demo | PLAN.md, REQUIREMENTS and ROADMAP amended 2026-12-03 |
+| Live OpenRouter/Cerebras spike before Phase 5 | Strict `anyOf` schema and routing had to be proven on the real provider | Good: schema accepted, Cerebras only, order kept; `max_tokens` required (`.planning/research/LLM-SPIKE.md`) |
 
 ## Evolution
 
@@ -132,4 +139,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-01 after Phase 2*
+*Last updated: 2026-12-04 after Phase 3*

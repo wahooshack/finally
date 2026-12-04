@@ -24,7 +24,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Live Watchlist** - One container streams simulated prices for 10 tickers into the dark terminal (completed 2026-11-30)
 - [x] **Phase 2: Interactive Terminal** - User edits the watchlist and charts any ticker, surviving restarts and provider failures (completed 2026-12-01)
-- [ ] **Phase 3: Trading** - User buys and sells at live prices and sees correct cash, positions and P&L
+- [x] **Phase 3: Trading** - User buys and sells at live prices and sees correct cash, positions and P&L (completed 2026-12-04)
 - [ ] **Phase 4: Portfolio Insight** - User sees a treemap, value over time and trade history
 - [ ] **Phase 5: AI Copilot** - User chats with an AI that analyzes, trades and reports what actually happened
 - [ ] **Phase 6: AI Durability** - Chat and portfolio survive reloads, restarts, interruptions, competing trades and several tabs
@@ -146,7 +146,7 @@ Plans:
   3. A rejected trade shows its specific reason inline in the PLAN check order and changes nothing; every API error is JSON `{"detail": "<string>"}` with the PLAN status code
   4. User removes a held ticker from the watchlist and its price and selected chart keep going; buying it again puts it back on the watchlist in the same transaction; an unheld selected ticker falls back as PLAN says
   5. When a held quote goes stale or unavailable, even while disconnected, the holding stays in the table labeled, total and profit go blank, and trading that ticker is disabled
-**Plans**: 10/10 plans executed
+**Plans**: 10/10 plans complete
 
 Plans:
 **Wave 1**
@@ -272,7 +272,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 |-------|----------------|--------|-----------|
 | 1. Live Watchlist | 10/10 | Complete    | 2026-11-30 |
 | 2. Interactive Terminal | 12/12 | Complete    | 2026-12-01 |
-| 3. Trading | 10/10 | In Progress | - |
+| 3. Trading | 10/10 | Complete    | 2026-12-04 |
 | 4. Portfolio Insight | 0/TBD | Not started | - |
 | 5. AI Copilot | 0/TBD | Not started | - |
 | 6. AI Durability | 0/TBD | Not started | - |

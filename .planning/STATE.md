@@ -1,38 +1,38 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: Trading
-status: executing
-stopped_at: Phase 3 executed and verified; two human UAT checks pending
-last_updated: "2026-12-04T04:56:50.513Z"
-last_activity: 2026-12-03
-last_activity_desc: Phase 03 execution started
-state_head: a906644c221cdaaf7190223b5b4454bf257b1c75
+current_phase: 4
+current_phase_name: Portfolio Insight
+status: planning
+stopped_at: Phase 3 complete, ready to plan Phase 4
+last_updated: "2026-12-04T05:13:51.156Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 3 complete, transitioned to Phase 4
+state_head: 3eee38ac3f685be82114019e70c6876fb995d01e
 progress:
   total_phases: 7
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 32
   completed_plans: 32
-  percent: 29
+  percent: 43
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-01)
+See: .planning/PROJECT.md (updated 2026-12-04)
 
 **Core value:** The live trading loop plus AI copilot works end to end: prices stream, trades execute correctly, and the AI really executes trades and reports what actually happened.
-**Current focus:** Phase 03 — Trading (human UAT pending)
+**Current focus:** Phase 04 — Portfolio Insight
 
 ## Current Position
 
-Phase: 03 (Trading) — HUMAN UAT PENDING
-Plan: 10 of 10 executed and verified
-Status: Awaiting the two human UAT checks in .planning/phases/03-trading/03-VERIFICATION.md (status human_needed)
-Last activity: 2026-12-03 - Completed quick task 261203-wmb: Audit F-7: split watchlist-sync.ts by concern
+Phase: 4 — Portfolio Insight
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-04 — Phase 3 complete, transitioned to Phase 4
 
-Progress: [███░░░░░░░] 29%
+Progress: [████░░░░░░] 43%
 
 ## Performance Metrics
 
@@ -47,7 +47,7 @@ Progress: [███░░░░░░░] 29%
 |-------|-------|-------|----------|
 | 1 | 10 | - | - |
 | 02 | 12 | - | - |
-| 03 | 10 | - | - |
+| 3 | 10 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: none
@@ -73,6 +73,7 @@ Recent decisions affecting current work:
 - [Phase 2]: Shared write helper (BEGIN IMMEDIATE, identity first, replay, 409, 503) is the path trades and chat must reuse
 - [Phase 2]: Ticker must contain a letter (PLAN.md section 8 amended); simulator remembers the last price of a removed ticker
 - [Phase 2]: UAT 5/5, Nyquist validated, security 36/36 closed, UI audit 19/24, re-review 0 critical/0 warning
+- [Phase 3]: UAT 2/2 (2026-12-04), verification 5/5, security threats_open 0, re-review 1 warning (WR-01 applyTrade version stamping, advisory; guard before Phase 6) and 6 info
 - [Audit 2026-12-03]: scope cuts in PLAN.md: an interrupted chat is marked failed at startup instead of being finalized from its outcomes, no cross-tab chat sync (`chat_revision` reserved), snapshots kept indefinitely, no LRU buffer cap; `invalid_quantity` added to the chat error codes
 
 ### Pending Todos
@@ -83,8 +84,8 @@ None yet.
 
 Still to settle during phase planning (see .planning/research/SUMMARY.md):
 
-- [Phase 3]: two human UAT checks in .planning/phases/03-trading/03-VERIFICATION.md (status human_needed) close the phase
-- [Phase 3]: header Total and Cash put `aria-label` on a generic span; give them real accessible text (02-UI-REVIEW also flags it, with the remove X over the sparkline and the clipped last row at 1024x768)
+- [Phase 6]: 03-REVIEW WR-01: apply a trade response only when `state_version` is exactly one ahead; otherwise rely on the refetch
+- [Any]: header Total and Cash put `aria-label` on a generic span; give them real accessible text (02-UI-REVIEW also flags it, with the remove X over the sparkline and the clipped last row at 1024x768)
 - [Phase 6]: 02-REVIEW WR-03 deferred to UI-07: the main chart series can exceed the 1,000-point buffer in a long session
 - [Any]: 02-REVIEW IN-01 (late message from an older mount, dev/HMR only) and IN-02 (pre-fix dots-only rows undeletable) open, info only
 - [Any]: the `finally` container on port 8000 still runs the 2026-11-30 Phase 1 image; rebuild from HEAD before demos
@@ -115,6 +116,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-02T05:14:17.861Z
-Stopped at: Phase 3 executed and verified; two human UAT checks pending
-Resume file: .planning/phases/03-trading/03-VERIFICATION.md
+Last session: 2026-12-04
+Stopped at: Phase 3 complete, ready to plan Phase 4
+Resume file: None
