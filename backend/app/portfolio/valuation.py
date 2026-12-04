@@ -44,7 +44,7 @@ def value_portfolio(
     """
     rows = [value_position(t, q, c, snap) for t, q, c in sorted(positions)]
     status = max((r["quote"]["status"] for r in rows), key=_SEVERITY.__getitem__, default="fresh")
-    total = cash + math.fsum(r["market_value"] for r in rows) if status == "fresh" else None
+    total = math.fsum([cash, *(r["market_value"] for r in rows)]) if status == "fresh" else None
     return {
         "cash_balance": cash,
         "total_value": total,
