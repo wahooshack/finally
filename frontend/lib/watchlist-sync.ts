@@ -1,10 +1,10 @@
-import { createStore, heldStore, quotesStore, seedQuotes } from "./market-store";
+import { heldStore, quotesStore, seedQuotes } from "./market-store";
 import { withOneRetry } from "./request";
-import { keepBuffer, pruneSeries } from "./series";
+import { pruneSeries } from "./series";
 import { normalizeTicker, tickerError } from "./ticker";
 import type { WatchlistResponse } from "./types";
+import { reconcileSelection } from "./watchlist-selection";
 import {
-  chartSwitchAnnouncement,
   otherTabChange,
   outcomeMessage,
   reduceList,
@@ -12,36 +12,16 @@ import {
   resolveSelection,
   settle,
   shouldRefetch,
-  type ListState,
-  type Message,
   type Outcome,
   type Pending,
 } from "./watchlist-state";
+import { INITIAL, isDisplayed, patch, watchlistStore, type WatchlistState } from "./watchlist-store";
+
+export { select } from "./watchlist-selection";
+export { isDisplayed, watchlistStore, type WatchlistState } from "./watchlist-store";
 
 const RETRY_MS = 3000;
 const API = "/api/watchlist";
-
-export interface WatchlistState extends ListState {
-  message: Message | null;
-  announcement: string;
-  selected: string | null;
-  reveal: { ticker: string } | null;
-}
-
-const INITIAL: WatchlistState = {
-  tickers: null,
-  loadFailed: false,
-  version: null,
-  stale: false,
-  generation: 0,
-  message: null,
-  announcement: "",
-  selected: null,
-  reveal: null,
-};
-
-/** The listed tickers in API order, list freshness, the one mutation message and deferred UI work. */
-export const watchlistStore = createStore<WatchlistState>(INITIAL);
 
 /** Identifies the current mount; an answer that belongs to an older mount is dropped. */
 let active: object | null = null;
@@ -60,15 +40,6 @@ function hold(ticker: string): () => void {
     if (left > 0) mine.set(ticker, left);
     else mine.delete(ticker);
   };
-}
-
-/** True while the ticker is watched or held: the one rule for frame filtering and buffer pruning. */
-export function isDisplayed(ticker: string): boolean {
-  return keepBuffer(ticker, new Set(watchlistStore.get().tickers ?? []), new Set(heldStore.get()));
-}
-
-function patch(change: Partial<WatchlistState>) {
-  watchlistStore.set({ ...watchlistStore.get(), ...change });
 }
 
 function ensureRetry() {
@@ -147,19 +118,6 @@ async function get(): Promise<void> {
 }
 
 /**
- * Re-resolve the selection after a holding change: selling the last share of an unlisted selected
- * ticker moves the chart at once, announced because no visible message says so.
- */
-function reconcileSelection() {
-  const { tickers, selected } = watchlistStore.get();
-  if (tickers === null) return;
-  const next = resolveSelection(selected, tickers, heldStore.get());
-  if (next === null || next === selected) return;
-  patch(selected === null ? { selected: next } : { selected: next, announcement: chartSwitchAnnouncement(next) });
-  pruneSeries(isDisplayed);
-}
-
-/**
  * First load; returns the cleanup that stops the retry timer and drops answers still in flight.
  * The generation keeps rising across mounts, so a mutation sent by an older mount is never tracked.
  */
@@ -218,11 +176,6 @@ export function onStateVersion(seen: number): void {
 /** Drop the mutation message, for the next keystroke. */
 export function clearMessage() {
   if (watchlistStore.get().message) patch({ message: null });
-}
-
-/** Make the ticker the one the chart shows. */
-export function select(ticker: string) {
-  patch({ selected: ticker });
 }
 
 async function attempt(url: string, init: RequestInit): Promise<Outcome> {
