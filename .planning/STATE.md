@@ -4,10 +4,10 @@ current_phase: 03
 current_phase_name: Trading
 status: executing
 stopped_at: Phase 3 executed and verified; two human UAT checks pending
-last_updated: "2026-12-04T04:38:15.908Z"
+last_updated: "2026-12-04T04:56:50.513Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 03 execution started
-state_head: 5be1daee6a90826ad1f3d2cc5ec434862b83d309
+state_head: a906644c221cdaaf7190223b5b4454bf257b1c75
 progress:
   total_phases: 7
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 Phase: 03 (Trading) — HUMAN UAT PENDING
 Plan: 10 of 10 executed and verified
 Status: Awaiting the two human UAT checks in .planning/phases/03-trading/03-VERIFICATION.md (status human_needed)
-Last activity: 2026-12-03 - Completed quick task 261203-weh: Docs: scope cuts, invalid_quantity code, LLM spike record, STATE fix
+Last activity: 2026-12-03 - Completed quick task 261203-wmb: Audit F-7: split watchlist-sync.ts by concern
 
 Progress: [███░░░░░░░] 29%
 
@@ -103,6 +103,7 @@ Still to settle during phase planning (see .planning/research/SUMMARY.md):
 | 261203-w06 | Audit F-3 F-5 F-9: trade rollback and race tests, one fsum, asyncio loop hook | 2026-12-03 | 3c6028e | [261203-w06-audit-f-3-f-5-f-9-trade-concurrency-and-](./quick/261203-w06-audit-f-3-f-5-f-9-trade-concurrency-and-/) |
 | 261203-w05 | Audit F-2: trade message live regions and Sell all describedby | 2026-12-03 | cea95a2 | [261203-w05-audit-f-2-trade-message-live-region-and-](./quick/261203-w05-audit-f-2-trade-message-live-region-and-/) |
 | 261203-weh | Docs: scope cuts, invalid_quantity code, LLM spike record, STATE fix | 2026-12-03 | 5be1dae | [261203-weh-docs-scope-cuts-invalid-quantity-code-ll](./quick/261203-weh-docs-scope-cuts-invalid-quantity-code-ll/) |
+| 261203-wmb | Audit F-7: split watchlist-sync.ts by concern | 2026-12-03 | a906644 | [261203-wmb-audit-f-7-split-watchlist-sync-ts-by-con](./quick/261203-wmb-audit-f-7-split-watchlist-sync-ts-by-con/) |
 
 ## Deferred Items
 

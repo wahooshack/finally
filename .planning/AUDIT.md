@@ -130,9 +130,7 @@ Done:
 - P-2 live spike run, see `.planning/research/LLM-SPIKE.md` (passed; `max_tokens` now required).
 - P-3 `invalid_quantity` added to PLAN 9.
 - P-4 STATE.md updated in 261203-weh.
-
-In progress:
-- F-7 split of `watchlist-sync.ts`, in quick 261203-wmb (planning a frontend refactor); finish it before Phase 4.
+- F-7 `watchlist-sync.ts` split into store, selection, load and mutations modules behind an 8-line re-export, in quick 261203-wmb (moves only; 379 unit tests and the watchlist E2E specs pass).
 
 Remains for the user:
 - The two human UAT checks in `03-VERIFICATION.md` (they include F-4, Positions at 1024 x 768).
