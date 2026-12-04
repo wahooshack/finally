@@ -1,0 +1,173 @@
+/**
+ * Loads the watchlist: one GET at a time, the retry loop, version tracking and the work that waits for a list;
+ * sole owner of this sync's mutable state.
+ */
+import { heldStore, quotesStore, seedQuotes } from "./market-store";
+import { pruneSeries } from "./series";
+import type { WatchlistResponse } from "./types";
+import { reconcileSelection } from "./watchlist-selection";
+import { otherTabChange, reduceList, resolveSelection, settle, shouldRefetch, type Pending } from "./watchlist-state";
+import { INITIAL, isDisplayed, watchlistStore, type WatchlistState } from "./watchlist-store";
+
+const RETRY_MS = 3000;
+export const API = "/api/watchlist";
+
+/** Identifies the current mount; an answer that belongs to an older mount is dropped. */
+let active: object | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let waiting: Pending[] = [];
+/** Highest state_version a mutation answer or a feed_status has reported. */
+let highestSeen = 0;
+/** Tickers with a mutation request in flight, with how many; they count as this tab's own change. One map per mount. */
+let inFlight = new Map<string, number>();
+
+export function hold(ticker: string): () => void {
+  const mine = inFlight;
+  mine.set(ticker, (mine.get(ticker) ?? 0) + 1);
+  return () => {
+    const left = (mine.get(ticker) ?? 1) - 1;
+    if (left > 0) mine.set(ticker, left);
+    else mine.delete(ticker);
+  };
+}
+
+function ensureRetry() {
+  retryTimer ??= setTimeout(() => {
+    retryTimer = undefined;
+    void get();
+  }, RETRY_MS);
+}
+
+/** Run the work that waited for a list at least as new as `version`. */
+function settleWaiting(base: WatchlistState, version: number): WatchlistState {
+  const { done, rest } = settle(waiting, version);
+  waiting = rest;
+  const next = { ...base };
+  for (const entry of done) {
+    if (entry.announce) next.announcement = entry.announce;
+    if (entry.reveal === "select") next.selected = entry.ticker;
+    if (entry.reveal) next.reveal = { ticker: entry.ticker };
+  }
+  return next;
+}
+
+/** One GET. Its result goes through reduceList, so a late or older answer never moves the screen back. */
+async function get(): Promise<void> {
+  const mount = active;
+  if (mount === null) return;
+  const generation = watchlistStore.get().generation;
+  let body: WatchlistResponse | null = null;
+  try {
+    const response = await fetch(API);
+    if (response.ok) body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (mount !== active) return;
+
+  const before = watchlistStore.get();
+  const next = body
+    ? reduceList(before, {
+        type: "response",
+        generation,
+        version: body.state_version,
+        tickers: body.items.map((item) => item.ticker),
+      })
+    : reduceList(before, { type: "failure", generation });
+  if (next === before) {
+    if (generation === before.generation && (before.stale || before.loadFailed)) ensureRetry();
+    return;
+  }
+  if (!body) {
+    watchlistStore.set(next);
+    ensureRetry();
+    return;
+  }
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  quotesStore.set(seedQuotes(quotesStore.get(), body.items));
+  const tickers = body.items.map((item) => item.ticker);
+  const own = new Set([...waiting.map((entry) => entry.ticker), ...inFlight.keys()]);
+  const held = heldStore.get();
+  const change =
+    before.tickers && before.version !== null
+      ? otherTabChange(before.tickers, tickers, own, before.selected, new Set(held))
+      : null;
+  const settled = settleWaiting(next, body.state_version);
+  if (change) {
+    if (settled.announcement === next.announcement) settled.announcement = change.announce;
+    if (change.message) settled.message = change.message;
+  }
+  const selected = resolveSelection(settled.selected, tickers, held);
+  watchlistStore.set({ ...settled, selected });
+  pruneSeries(isDisplayed);
+  // Ask again only while the list moves forward: a server that never reaches highestSeen must not be polled in a loop.
+  const advanced = before.version === null || body.state_version > before.version;
+  if (advanced && body.state_version < highestSeen) void refetch();
+}
+
+/**
+ * First load; returns the cleanup that stops the retry timer and drops answers still in flight.
+ * The generation keeps rising across mounts, so a mutation sent by an older mount is never tracked.
+ */
+export function startWatchlist(): () => void {
+  const mount = {};
+  active = mount;
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  waiting = [];
+  highestSeen = 0;
+  inFlight = new Map();
+  watchlistStore.set({ ...INITIAL, generation: watchlistStore.get().generation + 1 });
+  const unsubscribeHeld = heldStore.subscribe(reconcileSelection);
+  void get();
+  return () => {
+    unsubscribeHeld();
+    if (active === mount) active = null;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  };
+}
+
+/** Reload the list; folds into the running retry loop when there is one. */
+export async function refetch(): Promise<void> {
+  if (retryTimer !== undefined) return;
+  await get();
+}
+
+/**
+ * The backend restarted. Rows, selection and stale stay; the message, the deferred work and the
+ * applied version go, the generation rises so no answer issued before is applied, and one GET starts.
+ * The highest version seen is reset too: a new session may count lower (a replaced database), and
+ * the tail of get() would otherwise refetch without end.
+ */
+export function restartWatchlist(): void {
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  waiting = [];
+  highestSeen = 0;
+  const before = watchlistStore.get();
+  watchlistStore.set({
+    ...reduceList(before, { type: "restart" }),
+    message: null,
+    announcement: "",
+    reveal: null,
+  });
+  void get();
+}
+
+/** A feed_status carried this state_version: remember it and refetch when it is newer than the list. */
+export function onStateVersion(seen: number): void {
+  highestSeen = Math.max(highestSeen, seen);
+  if (shouldRefetch(watchlistStore.get().version, seen)) void refetch();
+}
+
+/**
+ * Queue deferred work for a mutation answer. An answer of a mutation sent before a restart belongs to
+ * the old session: its version and work are dropped, so only the refetch that follows remains.
+ */
+export function track(sentIn: number, entry: Pending): void {
+  if (watchlistStore.get().generation !== sentIn) return;
+  highestSeen = Math.max(highestSeen, entry.version);
+  waiting.push(entry);
+}
