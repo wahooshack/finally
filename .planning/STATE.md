@@ -16,6 +16,8 @@ progress:
   percent: 43
 ---
 
+> Frozen 2026-12-04; work continues outside GSD, see planning/DONE.md.
+
 # Project State
 
 ## Project Reference

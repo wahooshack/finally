@@ -563,7 +563,7 @@ A single-page application with a dense, terminal-inspired layout. Component arch
 - Live total value is computed on the frontend: `cash + Σ(quantity × latest SSE price)`, only when every holding has a fresh quote. Apply Section 6 null/stale rules to totals, P&L, tables, and chart gaps. If any holding cannot be freshly valued, replace treemap sizing with a stale/unavailable placeholder and keep all holdings visible in the table; do not present a partial allocation as a complete one.
 - Poll `/api/portfolio/history` every 30 seconds to match the snapshot cadence.
 - Ignore a portfolio/trades/watchlist response whose `state_version` is lower than the one already applied for that resource. Keep SSE quotes in a separate cache and value holdings against the latest quote. Quote-age timers must transition to stale even when SSE is disconnected.
-- Generate each mutation's UUID once per user action. Disable the initiating control while pending. On a network error, retry once with the same ID; do not persist pending IDs across reload. Render returned chat action results, then refresh portfolio/watchlist.
+- Generate each mutation's UUID once per user action. Disable the initiating control while pending. On a network error, retry once with the same ID; do not persist pending IDs across reload. A chat 409 `chat request still running` keeps the request pending; retry the same ID every 2 seconds until the response is final. Render returned chat action results, then refresh portfolio/watchlist.
 - If a selected ticker leaves the watchlist but is still held, retain its chart; otherwise select the first watchlist ticker, then first holding, or show an empty chart. Missing quotes show a waiting state and disable trading for that symbol; stale quotes show their age and disable trading. Server validation remains authoritative.
 - Bound each frontend price-series buffer to 1,000 points per displayed ticker and discard buffers for symbols neither watched nor held. Keep at most the last 50 chat messages rendered and enforce the 4,000-character input bound with a visible counter/error. Session percentage always comes from the backend baseline, not the bounded chart buffer.
 
@@ -675,5 +675,7 @@ Component behavior is covered by E2E tests.
 - Clean Docker build/start smoke check with an isolated volume and loopback port: `/api/health`, `/`, and referenced static JS/CSS assets load successfully; verify one worker, seeded database, and API routes are not shadowed by static serving
 
 ### Completion Criteria
+
+Demo scope (2026-12-04): browser scenarios not listed in `planning/DONE.md` as covered are deliberately skipped.
 
 Implementation is complete when the shared REST/SSE contracts above are exercised by backend/frontend integration checks, transaction and replay tests prove one execution per intended action, degraded quotes never masquerade as complete valuations, and reload/restart preserves actual chat outcomes. Run unit tests plus the isolated E2E scenarios and clean-container smoke check; report what was run rather than assuming the existing market tests still pass.
