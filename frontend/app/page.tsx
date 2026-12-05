@@ -3,6 +3,7 @@ import { ChatPanel } from "../components/ChatPanel";
 import { Header } from "../components/Header";
 import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
+import { PnlPanel } from "../components/PnlPanel";
 import { PositionsPanel } from "../components/PositionsPanel";
 import { TradePanel } from "../components/TradePanel";
 import { TradesPanel } from "../components/TradesPanel";
@@ -31,7 +32,7 @@ export default function Page() {
           <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
             <ChartPanel />
             <Placeholder title="Heatmap" id="heatmap" />
-            <Placeholder title="P&L" id="pnl" />
+            <PnlPanel />
             <PositionsPanel />
             <TradesPanel />
           </div>

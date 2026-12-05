@@ -9,6 +9,7 @@ import {
   sessionStore,
   startClock,
 } from "./market-store";
+import { refetchHistory } from "./history-sync";
 import { onPortfolioVersion, restartPortfolio } from "./portfolio-sync";
 import { onTradesVersion, restartTrades } from "./trades-sync";
 import { decideRestart } from "./restart";
@@ -64,6 +65,7 @@ export function connectStream(): () => void {
         restartWatchlist();
         restartPortfolio();
         restartTrades();
+        void refetchHistory();
       }
       sessionStore.set(feed.session_id);
       feedStore.set(feed);

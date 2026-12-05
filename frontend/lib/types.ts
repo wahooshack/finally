@@ -133,3 +133,20 @@ export interface TradesResponse {
   state_version: number;
   trades: TradeRow[];
 }
+
+export interface HistoryPoint {
+  id: string;
+  recorded_at: string;
+  session_id: string;
+  market_mode: MarketMode;
+  state_version: number;
+  total_value: number | null;
+  valuation_status: "fresh" | "stale" | "unavailable";
+}
+
+export interface HistoryResponse {
+  metric: "total_value";
+  currency: "USD";
+  initial_balance: number;
+  points: HistoryPoint[];
+}

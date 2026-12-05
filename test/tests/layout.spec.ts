@@ -38,8 +38,8 @@ async function openPage(page: Page, width: number, height: number) {
 
 async function expectSharedParts(page: Page, feedRequests: string[]) {
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(TITLES);
-  await expect(page.getByTestId("not-available-yet")).toHaveCount(2);
-  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(2).fill("Not available yet"));
+  await expect(page.getByTestId("not-available-yet")).toHaveCount(1);
+  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(1).fill("Not available yet"));
   for (const [id, label] of [
     ["header-total", "Total"],
     ["header-cash", "Cash"],
