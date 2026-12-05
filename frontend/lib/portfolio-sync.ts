@@ -12,6 +12,7 @@ import {
   type TradeMessage,
 } from "./trade";
 import type { PortfolioResponse, TradeResponse, TradeSide } from "./types";
+import { refetchTrades } from "./trades-sync";
 import { shouldRefetch } from "./watchlist-state";
 import { isDisplayed, refetch as refetchWatchlist } from "./watchlist-sync";
 
@@ -144,6 +145,7 @@ export type TradeOutcome = TradeAnswer | { kind: "network" };
 function reload() {
   void refetchPortfolio();
   void refetchWatchlist();
+  void refetchTrades();
 }
 
 async function attempt(requestId: string, ticker: string, side: TradeSide, quantity: number): Promise<TradeAnswer> {

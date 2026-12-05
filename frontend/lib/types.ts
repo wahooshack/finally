@@ -125,3 +125,11 @@ export interface ChatHistory {
   chat_revision: number;
   messages: ChatMessage[];
 }
+
+/** One row of GET /api/portfolio/trades. */
+export type TradeRow = TradeResponse["trade"];
+
+export interface TradesResponse {
+  state_version: number;
+  trades: TradeRow[];
+}

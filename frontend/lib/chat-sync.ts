@@ -1,6 +1,7 @@
 import { bound, counterState, isRunning, nextStep, type SendOutcome } from "./chat-state";
 import { createStore } from "./market-store";
 import { refetchPortfolio } from "./portfolio-sync";
+import { refetchTrades } from "./trades-sync";
 import type { ChatHistory, ChatMessage, ChatResponse } from "./types";
 import { refetch as refetchWatchlist } from "./watchlist-sync";
 
@@ -105,5 +106,6 @@ export async function sendChat(): Promise<void> {
   if ((reply.body?.actions.length ?? 0) > 0) {
     void refetchPortfolio();
     void refetchWatchlist();
+    void refetchTrades();
   }
 }

@@ -10,6 +10,7 @@ import {
   startClock,
 } from "./market-store";
 import { onPortfolioVersion, restartPortfolio } from "./portfolio-sync";
+import { onTradesVersion, restartTrades } from "./trades-sync";
 import { decideRestart } from "./restart";
 import { clearSeries, pushFrame } from "./series";
 import type { FeedEvent, QuoteFrame } from "./types";
@@ -62,11 +63,13 @@ export function connectStream(): () => void {
         sessionStore.set(feed.session_id);
         restartWatchlist();
         restartPortfolio();
+        restartTrades();
       }
       sessionStore.set(feed.session_id);
       feedStore.set(feed);
       onStateVersion(feed.state_version);
       onPortfolioVersion(feed.state_version);
+      onTradesVersion(feed.state_version);
     });
   }
 

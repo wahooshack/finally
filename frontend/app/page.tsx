@@ -5,6 +5,7 @@ import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
 import { PositionsPanel } from "../components/PositionsPanel";
 import { TradePanel } from "../components/TradePanel";
+import { TradesPanel } from "../components/TradesPanel";
 import { WatchlistPanel } from "../components/WatchlistPanel";
 
 /** A framed panel that shows the shared placeholder line. */
@@ -32,7 +33,7 @@ export default function Page() {
             <Placeholder title="Heatmap" id="heatmap" />
             <Placeholder title="P&L" id="pnl" />
             <PositionsPanel />
-            <Placeholder title="Trades" id="trades" className="col-span-2 full:col-span-1" />
+            <TradesPanel />
           </div>
         </div>
         <ChatPanel />

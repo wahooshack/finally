@@ -165,7 +165,7 @@ test("1440 x 900 five Positions columns fit with a 10-character ticker, an 11-ch
   await expect(page.getByTestId(`position-qty-${LONG}`)).toHaveText("12.12345678");
   await expect(page.getByTestId(`position-price-${LONG}`)).toHaveText("10,000.00");
   for (const column of ["Ticker", "Qty / Avg", "Price", "P&L"]) {
-    await expect(page.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+    await expect(page.getByTestId("positions-table").getByRole("columnheader", { name: column, exact: true })).toBeVisible();
   }
   await expect(page.getByTestId(`position-sell-all-${LONG}`)).toBeVisible();
 });

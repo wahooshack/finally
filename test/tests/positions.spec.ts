@@ -189,7 +189,7 @@ test("long text, tiny quantities and many rows at 1440 x 900", async ({ page }) 
   const body = id(page, "positions-table").locator("..");
   expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  const header = (await page.locator('th:has-text("Ticker")').boundingBox())!;
+  const header = (await page.getByTestId("positions-table").locator('th:has-text("Ticker")').boundingBox())!;
   const frameTop = (await body.boundingBox())!;
   expect(Math.abs(header.y - frameTop.y)).toBeLessThanOrEqual(1);
   const scrolled = await page.evaluate(() => {
