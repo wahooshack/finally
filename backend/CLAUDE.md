@@ -87,6 +87,10 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 - `apply_trade(con, quote, ticker, side, quantity, request_id, action_id)` in `app/portfolio/trading.py` runs on the caller's connection inside its write transaction and returns `Executed` or `Rejected(code, detail)`; it never raises for a business case and writes nothing before every check has passed. `Executed.body(request_id)` is the 200 response. Manual trades use `action_id` `"trade"`; Phase 5 chat calls the same function with `a0`, `a1` and so on. Comparisons are exact, with no tolerance and no rounding.
 - `value_portfolio(cash, positions, snap)` in `app/portfolio/valuation.py` is pure: it values cash and `(ticker, quantity, avg_cost)` rows against one `CacheSnapshot` with `math.fsum` and returns the `GET /api/portfolio` fields without `state_version` and `as_of`. Snapshots and chat reuse it.
 
+### Snapshots
+
+`Snapshots(path, market)` (`app/portfolio/snapshots.py`) records a `portfolio_snapshots` row (one `read_portfolio`, one cache snapshot, `value_portfolio`; `total_value` null unless fresh). The lifespan runs the first `tick()` before serving, then `run()` checks once a second: a record every `INTERVAL_S` (30 s) on the market clock plus one extra on the first fully priced valuation of the session. Tests call `tick()` with a `ManualClock`; rows with the same `recorded_at` order by random id.
+
 ### Local-only guard
 
 `LocalOnly` (`app/api/local_only.py`) is pure ASGI middleware on the whole app, so SSE passes untouched. A `Host` other than `localhost` or `127.0.0.1` (any port) is 400 `invalid host`; a POST or DELETE with an `Origin` that differs from its own host is 403 `foreign origin`; a missing `Origin` is allowed. Tests build clients with `tests.client.local_client(app)`; a bare `TestClient` sends Host `testserver` and gets 400. Through the `next dev` proxy POST and DELETE answer 403 by design (the proxy sets Host to the backend while the browser's Origin stays `localhost:3000`), so editing is tested against build-and-serve.
