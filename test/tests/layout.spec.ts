@@ -38,8 +38,8 @@ async function openPage(page: Page, width: number, height: number) {
 
 async function expectSharedParts(page: Page, feedRequests: string[]) {
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(TITLES);
-  await expect(page.getByTestId("not-available-yet")).toHaveCount(4);
-  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(4).fill("Not available yet"));
+  await expect(page.getByTestId("not-available-yet")).toHaveCount(3);
+  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(3).fill("Not available yet"));
   for (const [id, label] of [
     ["header-total", "Total"],
     ["header-cash", "Cash"],
@@ -83,7 +83,8 @@ test("1440 x 900: full grid fits without scroll", async ({ page }) => {
   expect((await box(page, "Watchlist")).width).toBe(320);
   expect((await box(page, "Trade")).height).toBe(112);
   expect((await box(page, "AI Chat")).width).toBe(320);
-  await expect(panel(page, "AI Chat").getByTestId("not-available-yet")).toBeVisible();
+  await expect(panel(page, "AI Chat").getByRole("textbox", { name: "Message" })).toBeVisible();
+  await expect(panel(page, "AI Chat").getByRole("button", { name: "Open chat" })).toBeHidden();
   expect((await page.locator("header").boundingBox())!.height).toBe(40);
 
   expect((await expectChartPlace(page)).height).toBeGreaterThan(320);
@@ -100,8 +101,8 @@ test("1024 x 768: chat rail, scrolling center, header and watchlist stay in view
   expect(await noPageScroll(page)).toEqual({ vertical: false, horizontal: false });
   expect((await expectChartPlace(page)).height).toBe(320);
   expect((await box(page, "AI Chat")).width).toBe(40);
-  await expect(panel(page, "AI Chat").locator("button, a, input, textarea, [tabindex]")).toHaveCount(0);
-  await expect(panel(page, "AI Chat").getByTestId("not-available-yet")).toBeHidden();
+  await expect(panel(page, "AI Chat").getByRole("button", { name: "Open chat" })).toBeVisible();
+  await expect(panel(page, "AI Chat").getByRole("textbox", { name: "Message" })).toBeHidden();
 
   const centerLocator = page.getByTestId("center-column");
   const center = await centerLocator.evaluate((el) => ({

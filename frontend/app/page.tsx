@@ -1,4 +1,5 @@
 import { ChartPanel } from "../components/ChartPanel";
+import { ChatPanel } from "../components/ChatPanel";
 import { Header } from "../components/Header";
 import { NotAvailableYet } from "../components/NotAvailableYet";
 import { Panel } from "../components/Panel";
@@ -34,9 +35,7 @@ export default function Page() {
             <Placeholder title="Trades" id="trades" className="col-span-2 full:col-span-1" />
           </div>
         </div>
-        <Panel title="AI Chat" id="chat" rail>
-          <NotAvailableYet display="hidden full:flex" />
-        </Panel>
+        <ChatPanel />
       </main>
     </div>
   );
