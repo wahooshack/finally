@@ -110,3 +110,40 @@ def read_tracked_tickers(path: Path) -> set[str]:
         return {ticker for (ticker,) in rows}
     finally:
         con.close()
+
+
+HISTORY_COLUMNS = ("id", "recorded_at", "session_id", "market_mode", "state_version", "total_value", "valuation_status")
+TRADE_COLUMNS = ("id", "ticker", "side", "quantity", "price", "executed_at", "quoted_at", "fetched_at")
+
+
+def read_history(path: Path, cutoff_iso: str) -> list[dict]:
+    """Snapshots recorded at or after the cutoff, ordered by (recorded_at, id)."""
+    con = connect(path)
+    try:
+        rows = con.execute(
+            f"SELECT {', '.join(HISTORY_COLUMNS)} FROM portfolio_snapshots "
+            "WHERE user_id = 'default' AND recorded_at >= ? ORDER BY recorded_at, id",
+            (cutoff_iso,),
+        ).fetchall()
+        return [dict(zip(HISTORY_COLUMNS, row, strict=True)) for row in rows]
+    finally:
+        con.close()
+
+
+def read_trades(path: Path, limit: int = 50) -> tuple[int, list[dict]]:
+    """(state_version, the latest trades newest first by (executed_at, id)) from one read snapshot."""
+    con = connect(path)
+    try:
+        con.execute("BEGIN")
+        (version,) = con.execute(
+            "SELECT state_version FROM users_profile WHERE user_id = 'default'"
+        ).fetchone()
+        rows = con.execute(
+            f"SELECT {', '.join(TRADE_COLUMNS)} FROM trades WHERE user_id = 'default' "
+            "ORDER BY executed_at DESC, id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        con.execute("COMMIT")
+    finally:
+        con.close()
+    return version, [dict(zip(TRADE_COLUMNS, row, strict=True)) for row in rows]

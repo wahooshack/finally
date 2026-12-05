@@ -12,13 +12,15 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat
 
 from app.api.fields import Ticker
-from app.db.core import read_portfolio
+from app.db.core import read_history, read_portfolio, read_trades
 from app.db.mutations import run_mutation
 from app.market.clock import iso_ms
 from app.market.service import MarketData
 from app.portfolio.trading import Rejected, apply_trade
 from app.portfolio.valuation import value_portfolio
 
+HISTORY_WINDOW_S = 24 * 3600
+INITIAL_BALANCE = 10000.0
 
 class TradeRequest(BaseModel):
     """POST /api/portfolio/trade body."""
@@ -44,6 +46,26 @@ def create_portfolio_router(market: MarketData, db_path: Path) -> APIRouter:
             "state_version": version,
             "as_of": iso_ms(snap.now),
             **value_portfolio(cash, rows, snap),
+        }
+
+    @router.get("/portfolio/history")
+    def get_history() -> dict:
+        """Snapshots from the last 24 hours of server time, nulls kept as chart gaps."""
+        cutoff = iso_ms(market.now() - HISTORY_WINDOW_S)
+        return {
+            "metric": "total_value",
+            "currency": "USD",
+            "initial_balance": INITIAL_BALANCE,
+            "points": read_history(db_path, cutoff),
+        }
+
+    @router.get("/portfolio/trades")
+    def get_trades() -> dict:
+        """The latest 50 trades, newest first; total is quantity times fill price, as at execution."""
+        version, trades = read_trades(db_path)
+        return {
+            "state_version": version,
+            "trades": [{**t, "total": t["quantity"] * t["price"]} for t in trades],
         }
 
     @router.post("/portfolio/trade")
