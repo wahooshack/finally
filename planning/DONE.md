@@ -12,6 +12,7 @@ The build is finished when there is a working demo. This file records what cover
 | `E2E_FIXTURE=1 bash test/run-local.sh` | 30 passed |
 | `bash test/run-container.sh` | 170 passed (includes restart and resilience) |
 | `bash test/container-smoke.sh` | 19 checks ok, SMOKE OK |
+| Re-run on `d003c7a`: pytest, ruff, frontend test and typecheck, `run-container.sh`, `container-smoke.sh` | 635 passed, ruff clean; 412 passed, types clean; 170 passed; SMOKE OK (`run-local.sh` not re-run) |
 | Live provider check (OpenRouter, Cerebras, `LLM_MOCK=false`) | manual (2026-12-04): analysis answer and a chat buy executed |
 | `scripts/start_windows.ps1` / `stop_windows.ps1` | manual (2026-12-04): run twice each, a bought position survived stop and start |
 
