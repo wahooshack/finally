@@ -86,3 +86,42 @@ export interface FeedEvent {
   state_version: number;
   chat_revision: number;
 }
+
+export type ChatActionStatus = "pending" | "executed" | "rejected" | "skipped";
+
+/** One recorded chat action (PLAN 9): the validated input plus its backend outcome. */
+export interface ChatAction {
+  action_id: string;
+  type: "trade" | "watchlist_add" | "watchlist_remove";
+  ticker: string;
+  side?: TradeSide;
+  quantity?: number;
+  status: ChatActionStatus;
+  result: Record<string, unknown> | null;
+  error: { code: string; detail: string } | null;
+}
+
+export type ChatStatus = "running" | "completed" | "partial" | "failed";
+
+export interface ChatMessage {
+  id: string;
+  sequence: number;
+  request_id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: ChatStatus | null;
+  actions: ChatAction[] | null;
+  created_at: string;
+}
+
+export interface ChatResponse {
+  request_id: string;
+  status: ChatStatus;
+  message: string;
+  actions: ChatAction[];
+}
+
+export interface ChatHistory {
+  chat_revision: number;
+  messages: ChatMessage[];
+}
