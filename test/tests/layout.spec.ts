@@ -38,8 +38,6 @@ async function openPage(page: Page, width: number, height: number) {
 
 async function expectSharedParts(page: Page, feedRequests: string[]) {
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(TITLES);
-  await expect(page.getByTestId("not-available-yet")).toHaveCount(1);
-  await expect(page.getByTestId("not-available-yet")).toHaveText(Array(1).fill("Not available yet"));
   for (const [id, label] of [
     ["header-total", "Total"],
     ["header-cash", "Cash"],
@@ -123,18 +121,6 @@ test("1024 x 768: chat rail, scrolling center, header and watchlist stay in view
   expect(positions.width).toBe(centerBox.width);
   expect(trades.width).toBe(centerBox.width);
   expect(trades.y).toBeGreaterThan(positions.y);
-
-  const lines = page.getByTestId("not-available-yet");
-  for (let i = 0; i < (await lines.count()); i++) {
-    const line = lines.nth(i);
-    if (!(await line.isVisible())) continue;
-    const inner = (await line.boundingBox())!;
-    const outer = (await line.locator("xpath=ancestor::section[1]").boundingBox())!;
-    expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-    expect(inner.y).toBeGreaterThanOrEqual(outer.y);
-    expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
-    expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
-  }
 });
 
 test("1000 x 768: below the minimum width the page scrolls horizontally", async ({ page }) => {

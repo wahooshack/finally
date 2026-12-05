@@ -23,7 +23,7 @@ function rowTicker(target: EventTarget): string | null {
 }
 
 /** The portfolio valued against the live quotes, or null before the first portfolio response. */
-function valued() {
+export function valued() {
   const { cash, positions } = portfolioStore.get();
   if (cash === null || positions === null) return null;
   return valuePortfolio(cash, positions, (ticker) => ({

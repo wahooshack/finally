@@ -1,22 +1,12 @@
 import { ChartPanel } from "../components/ChartPanel";
 import { ChatPanel } from "../components/ChatPanel";
 import { Header } from "../components/Header";
-import { NotAvailableYet } from "../components/NotAvailableYet";
-import { Panel } from "../components/Panel";
+import { HeatmapPanel } from "../components/HeatmapPanel";
 import { PnlPanel } from "../components/PnlPanel";
 import { PositionsPanel } from "../components/PositionsPanel";
 import { TradePanel } from "../components/TradePanel";
 import { TradesPanel } from "../components/TradesPanel";
 import { WatchlistPanel } from "../components/WatchlistPanel";
-
-/** A framed panel that shows the shared placeholder line. */
-function Placeholder({ title, id, className }: { title: string; id: string; className?: string }) {
-  return (
-    <Panel title={title} id={id} className={className}>
-      <NotAvailableYet />
-    </Panel>
-  );
-}
 
 /** The final page grid (D-01). Below 1440 x 900 the chat is a 40px rail and the center scrolls (D-04). */
 export default function Page() {
@@ -31,7 +21,7 @@ export default function Page() {
         <div className="min-h-0 overflow-y-auto" data-testid="center-column">
           <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
             <ChartPanel />
-            <Placeholder title="Heatmap" id="heatmap" />
+            <HeatmapPanel />
             <PnlPanel />
             <PositionsPanel />
             <TradesPanel />

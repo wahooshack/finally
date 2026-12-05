@@ -69,7 +69,7 @@ test("a ticker that is not on the watchlist cannot be bought", async ({ page }) 
 test("Enter in the quantity field sends no trade", async ({ page }) => {
   const trades: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("/api/portfolio/trade")) trades.push(r.url());
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/portfolio/trade") trades.push(r.url());
   });
   await page.goto("/");
   await page.getByTestId("trade-ticker").fill("AAPL");
@@ -86,7 +86,7 @@ const buy = (page: Page) => page.getByTestId("trade-buy");
 function watchTrades(page: Page) {
   const ids: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("/api/portfolio/trade")) ids.push(r.postDataJSON().request_id);
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/portfolio/trade") ids.push(r.postDataJSON().request_id);
   });
   return ids;
 }

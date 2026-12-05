@@ -203,7 +203,7 @@ test("Sell all is paused for a stale holding: it keeps focus and sends nothing",
 
   const sent: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("/api/portfolio/trade")) sent.push(r.url());
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/portfolio/trade") sent.push(r.url());
   });
   const button = id(page, "position-sell-all-AAPL");
   await button.focus();
