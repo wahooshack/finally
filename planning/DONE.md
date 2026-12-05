@@ -6,7 +6,7 @@ The build is finished when there is a working demo. This file records what cover
 
 | Command | Result |
 |---|---|
-| `cd backend && uv run pytest -q && uv run ruff check app tests` | 633 passed; ruff clean |
+| `cd backend && uv run pytest -q && uv run ruff check app tests` | 635 passed; ruff clean |
 | `npm --prefix frontend test && npm --prefix frontend run typecheck` | 21 files, 412 passed; types clean |
 | `bash test/run-local.sh` | 168 passed, 2 skipped (container-only specs) |
 | `E2E_FIXTURE=1 bash test/run-local.sh` | 30 passed |
@@ -85,7 +85,7 @@ The build is finished when there is a working demo. This file records what cover
 | UI-06 | test `keyboard.spec.ts::keyboard-only demo path`, `::info messages are status not alert` | pass |
 | UI-07 | test `series.test.ts` (1,000 points), `chat-state.test.ts` (50 messages, 4,000 code points), `chat.spec.ts` (counter) | pass |
 | DEL-02 | manual (2026-12-04) Windows scripts run twice each; shell scripts `bash -n` only | pass (Windows), written (macOS/Linux) |
-| TEST-01 | `uv run pytest` (633) | pass |
+| TEST-01 | `uv run pytest` (635) | pass |
 | TEST-02 | `npm --prefix frontend test` (412) | pass |
 | TEST-03 | `E2E_FIXTURE=1 bash test/run-local.sh` (30); smoke checks the image has no test controls | pass |
 | TEST-04 | `bash test/container-smoke.sh` | pass |

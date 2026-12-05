@@ -20,6 +20,7 @@ from app.market.clock import iso_from_ms
 
 OPERATION = "POST /api/chat"
 INTERRUPTED = "Interrupted by a server restart."
+STOPPED = "Stopped by an internal error. Actions shown as executed were committed."
 INTERNAL_ERROR = {"code": "internal_error", "detail": "unexpected error; remaining actions skipped"}
 
 
@@ -154,23 +155,34 @@ def finalize(path: Path, request_id: str, content: str, status: str, response: d
         _store_response(con, request_id, response)
 
 
+def _fail(con, request_id: str, content: str) -> dict:
+    """Finalize one running request as failed: pending actions skipped, executed ones kept."""
+    actions = _actions(con, request_id)
+    for a in actions:
+        if a["status"] == "pending":
+            a["status"] = "skipped"
+    _save(con, request_id, actions, content=content, status="failed")
+    body = {"request_id": request_id, "status": "failed", "message": content, "actions": actions}
+    _store_response(con, request_id, body)
+    return body
+
+
 def mark_interrupted(path: Path) -> int:
-    """Fail every request left running: pending actions skipped, executed ones kept; return the count."""
+    """Fail every request left running by a restart; return the count."""
     with _write(path) as con:
         running = [r for (r,) in con.execute(
             "SELECT request_id FROM chat_messages WHERE user_id = 'default' AND role = 'assistant' "
             "AND status = 'running'"
         ).fetchall()]
         for request_id in running:
-            actions = _actions(con, request_id)
-            for a in actions:
-                if a["status"] == "pending":
-                    a["status"] = "skipped"
-            _save(con, request_id, actions, content=INTERRUPTED, status="failed")
-            _store_response(con, request_id, {
-                "request_id": request_id, "status": "failed", "message": INTERRUPTED, "actions": actions,
-            })
+            _fail(con, request_id, INTERRUPTED)
         return len(running)
+
+
+def fail_request(path: Path, request_id: str) -> dict:
+    """Fail one request whose own journal write raised, so chat is not blocked until a restart."""
+    with _write(path) as con:
+        return _fail(con, request_id, STOPPED)
 
 
 def read_messages(path: Path, limit: int = 50) -> list[dict]:

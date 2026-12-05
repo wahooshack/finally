@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from app.market.service import MarketData
 from app.portfolio.valuation import value_portfolio
 
 INTERVAL_S = 30
+log = logging.getLogger(__name__)
 
 
 class Snapshots:
@@ -69,7 +71,10 @@ class Snapshots:
         return False
 
     async def run(self) -> None:
-        """Check once a second until cancelled."""
+        """Check once a second until cancelled; a failing check is logged and the loop goes on."""
         while True:
-            await asyncio.to_thread(self.tick)
+            try:
+                await asyncio.to_thread(self.tick)
+            except Exception:
+                log.exception("portfolio snapshot failed")
             await asyncio.sleep(1)

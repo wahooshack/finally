@@ -1,6 +1,7 @@
 """run_chat end to end over a real database and price cache, with the model call replaced."""
 
 import json
+import sqlite3
 import uuid
 
 import pytest
@@ -161,3 +162,28 @@ async def test_replay_runs_nothing(setup, monkeypatch):
     second = await chat(setup, request_id=request_id)
     assert first == second
     assert execute(setup[0], "SELECT COUNT(*) FROM trades")[0][0] == 1
+
+
+async def test_failed_journal_write_fails_the_request_and_frees_chat(setup, monkeypatch):
+    model_says(monkeypatch, "Buy one.", trade("AAPL", "buy", 1))
+    real = service.journal.finalize
+    calls = []
+
+    def locked_once(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args)
+
+    monkeypatch.setattr(service.journal, "finalize", locked_once)
+    request_id = str(uuid.uuid4())
+    status, body = await chat(setup, request_id=request_id)
+    assert status == 200
+    assert body["status"] == "failed"
+    assert statuses(body) == ["executed"]
+    assert execute(setup[0], "SELECT COUNT(*) FROM trades")[0][0] == 1
+    assert await chat(setup, request_id=request_id) == (200, body)
+
+    model_says(monkeypatch, "Nothing to do.")
+    status, after = await chat(setup)
+    assert (status, after["status"]) == (200, "completed")

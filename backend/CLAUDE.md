@@ -75,7 +75,7 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 - `plan.py`: the structured output, a plain `anyOf` union with `extra="forbid"`; `parse_plan(raw)` applies the bounds (10 actions, ticker rule, quantity in (0, 1e12], 4,000-character message) and raises `InvalidPlanError`.
 - `provider.py`: `propose(messages, held)`. `LLM_MOCK=true` applies the PLAN 9 mock rules; otherwise one `litellm.acompletion` call (imported lazily) to `openrouter/openai/gpt-oss-120b` on Cerebras with `max_tokens=4000`, `timeout=30`, `num_retries=0`.
 - `context.py`: system prompt with the valued portfolio and watchlist statuses, at most 20 prior messages and 32,000 characters, dropping whole request pairs.
-- `journal.py`: `open_request` (identity, then active-chat check, then the operation row and both messages), `write_plan`, `run_action` (the mutation and its recorded outcome in one transaction), `fail_remaining`, `finalize`, `mark_interrupted` (lifespan, before serving) and `read_messages`.
+- `journal.py`: `open_request` (identity, then active-chat check, then the operation row and both messages), `write_plan`, `run_action` (the mutation and its recorded outcome in one transaction), `fail_remaining`, `finalize`, `mark_interrupted` (lifespan, before serving), `fail_request` (one request whose own journal write raised: failed, pending actions skipped, so chat is not blocked until a restart) and `read_messages`.
 - `service.py`: `run_chat` orders it all; actions call `apply_trade`, `add_to_watchlist` and `remove_from_watchlist` with action IDs `a0`, `a1`, ...; `summary.py` builds the completion text from recorded outcomes only.
 
 ### Write path
@@ -91,7 +91,7 @@ from app.market import PriceCache, PriceUpdate, MarketDataSource, create_market_
 
 ### Snapshots
 
-`Snapshots(path, market)` (`app/portfolio/snapshots.py`) records a `portfolio_snapshots` row (one `read_portfolio`, one cache snapshot, `value_portfolio`; `total_value` null unless fresh). The lifespan runs the first `tick()` before serving, then `run()` checks once a second: a record every `INTERVAL_S` (30 s) on the market clock plus one extra on the first fully priced valuation of the session. Tests call `tick()` with a `ManualClock`; rows with the same `recorded_at` order by random id.
+`Snapshots(path, market)` (`app/portfolio/snapshots.py`) records a `portfolio_snapshots` row (one `read_portfolio`, one cache snapshot, `value_portfolio`; `total_value` null unless fresh). The lifespan runs the first `tick()` before serving, then `run()` checks once a second: a record every `INTERVAL_S` (30 s) on the market clock plus one extra on the first fully priced valuation of the session. A failing check is logged and the loop goes on. Tests call `tick()` with a `ManualClock`; rows with the same `recorded_at` order by random id.
 
 ### Local-only guard
 

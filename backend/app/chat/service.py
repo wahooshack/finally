@@ -80,6 +80,15 @@ async def run_chat(db_path: Path, market: MarketData, request_id: str, message: 
     if isinstance(opened, journal.Replied):
         return opened.status, opened.body
     try:
+        return await _run(db_path, market, request_id, message)
+    except Exception:
+        log.exception("chat request %s stopped by an internal error", request_id)
+        return 200, await asyncio.to_thread(journal.fail_request, db_path, request_id)
+
+
+async def _run(db_path: Path, market: MarketData, request_id: str, message: str) -> tuple[int, dict]:
+    """Plan, execute and finalize an opened request."""
+    try:
         plan = await _plan(db_path, market, request_id, message)
     except Exception:
         log.exception("chat request %s failed before any action", request_id)

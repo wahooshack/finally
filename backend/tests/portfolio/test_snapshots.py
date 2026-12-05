@@ -1,5 +1,6 @@
 """Snapshot recorder: startup, every 30 s, and the first fully priced valuation."""
 
+import asyncio
 import sqlite3
 
 import pytest
@@ -110,3 +111,19 @@ def test_cash_only_startup_is_fresh(setup):
     assert row["market_mode"] == "simulator"
     assert row["state_version"] == 0
     assert row["recorded_at"] == "2025-11-16T15:00:00.000Z"
+
+
+
+async def test_run_survives_a_failing_tick(setup, monkeypatch):
+    calls = []
+
+    def tick():
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        raise asyncio.CancelledError  # the second tick ends the loop the way a lifespan cancel would
+
+    monkeypatch.setattr(setup[3], "tick", tick)
+    with pytest.raises(asyncio.CancelledError):
+        await setup[3].run()
+    assert len(calls) == 2
