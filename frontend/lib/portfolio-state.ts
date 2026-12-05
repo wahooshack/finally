@@ -44,11 +44,12 @@ function withTraded(positions: Holding[], body: TradeResponse): Holding[] {
 
 /**
  * Apply a committed trade response: the traded position is merged into the held list and the result goes
- * through reducePortfolio, so an older version or another generation is discarded. Before the first load
- * nothing is applied, since the response carries one position only.
+ * through reducePortfolio, so another generation is discarded. It is applied only when it is the next
+ * version: another tab's change in between leaves the refetch to reconcile, since the response carries
+ * one position only. Before the first load nothing is applied for the same reason.
  */
 export function applyTrade(state: PortfolioState, body: TradeResponse, generation: number): PortfolioState {
-  if (state.positions === null) return state;
+  if (state.positions === null || state.version === null || body.state_version !== state.version + 1) return state;
   return reducePortfolio(state, {
     type: "response",
     generation,

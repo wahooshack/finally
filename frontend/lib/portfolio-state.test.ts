@@ -245,9 +245,20 @@ describe("applyTrade", () => {
     expect(applyTrade(state, tradeBody("AAPL", "buy", 4, 9000, AAPL), 0)).toBe(state);
   });
 
-  it("applies an equal version", () => {
-    const next = applyTrade(loaded(5), tradeBody("AAPL", "buy", 5, 9000, AAPL), 0);
+  it("skips an equal version and returns the same object", () => {
+    const state = loaded(5);
+    expect(applyTrade(state, tradeBody("AAPL", "buy", 5, 9000, AAPL), 0)).toBe(state);
+  });
+
+  it("applies a response exactly one version ahead", () => {
+    const next = applyTrade(loaded(3), tradeBody("AAPL", "buy", 4, 9000, AAPL), 0);
+    expect(next.version).toBe(4);
     expect(next.cash).toBe(9000);
+  });
+
+  it("skips a response more than one version ahead, leaving the refetch to reconcile", () => {
+    const state = loaded(3);
+    expect(applyTrade(state, tradeBody("MSFT", "buy", 5, 9000, AAPL), 0)).toBe(state);
   });
 
   it("discards a response from another generation and returns the same object", () => {
