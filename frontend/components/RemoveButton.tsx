@@ -27,7 +27,7 @@ export function RemoveButton({ ticker, pending, tabIndex, onRemove }: RemoveButt
         event.stopPropagation();
         if (!pending) onRemove();
       }}
-      className="row-remove absolute right-2 top-3 flex h-6 w-6 items-center justify-center rounded-sm border border-line bg-raised"
+      className="row-remove absolute right-2 top-3 z-10 flex h-6 w-6 items-center justify-center rounded-sm border border-line bg-raised"
     >
       <StatusShape shape={pending ? "half" : "cross"} className={pending ? "text-accent" : "text-muted"} />
     </button>

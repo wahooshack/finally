@@ -1,6 +1,7 @@
 "use client";
 
 import { useStore } from "../lib/market-store";
+import { liveRole } from "../lib/trade";
 import { messageLine } from "../lib/watchlist-state";
 import { watchlistStore } from "../lib/watchlist-sync";
 import { StatusShape } from "./StatusShape";
@@ -12,7 +13,7 @@ export function MessageLine() {
   const line = messageLine(message, stale);
   return (
     <div
-      role="alert"
+      role={liveRole(line?.tone ?? "info")}
       id="watchlist-message"
       data-testid="watchlist-message"
       data-tone={line?.tone}
