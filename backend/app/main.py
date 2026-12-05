@@ -9,11 +9,13 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app.api.chat import create_chat_router
 from app.api.errors import create_not_found_router, install_error_handlers
 from app.api.health import create_health_router
 from app.api.local_only import LocalOnly
 from app.api.portfolio import create_portfolio_router
 from app.api.watchlist import create_watchlist_router
+from app.chat.journal import mark_interrupted
 from app.db.core import default_db_path, init_db, read_stream_state, read_tracked_tickers
 from app.market import PriceCache, create_market_data_source, create_stream_router
 from app.market.clock import Clock, system_clock
@@ -43,6 +45,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await asyncio.to_thread(init_db, path, int(clock() * 1000))
+        await asyncio.to_thread(mark_interrupted, path)
         await market.start()
         try:
             yield
@@ -55,6 +58,7 @@ def create_app(
     app.include_router(create_stream_router(market, read_state))
     app.include_router(create_watchlist_router(market, path))
     app.include_router(create_portfolio_router(market, path))
+    app.include_router(create_chat_router(market, path))
     app.include_router(create_health_router(market))
     app.include_router(create_not_found_router())
     if STATIC_DIR.is_dir():
