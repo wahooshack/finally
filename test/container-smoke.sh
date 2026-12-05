@@ -15,7 +15,6 @@ cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker volume rm "$VOLUME" >/dev/null 2>&1 || true
 }
-trap cleanup EXIT
 
 health_fields() { curl -fs --max-time 5 "$BASE/api/health" | grep -o '"[a-z_]*":' | sort | tr -d '\n'; }
 health_value() { curl -fs --max-time 5 "$BASE/api/health" | grep -o "\"$1\":\"[^\"]*\"" | cut -d'"' -f4; }
@@ -23,6 +22,7 @@ health_value() { curl -fs --max-time 5 "$BASE/api/health" | grep -o "\"$1\":\"[^
 docker info >/dev/null 2>&1 || fail "docker daemon is not reachable (start Docker Desktop)"
 docker container inspect "$NAME" >/dev/null 2>&1 && fail "container $NAME already exists; remove it first"
 docker volume inspect "$VOLUME" >/dev/null 2>&1 && fail "volume $VOLUME already exists; remove it first"
+trap cleanup EXIT
 
 docker build -t finally . || fail "docker build"
 docker run -d --name "$NAME" -v "$VOLUME:/app/db" -p "127.0.0.1:${PORT}:8000" \
@@ -58,20 +58,28 @@ uid=$(docker exec "$NAME" id -u)
 ok "runs as uid $uid"
 
 [ -z "$(docker exec "$NAME" find /app -name '.env*' -not -path '/app/.venv/*')" ] || fail "env file inside /app"
-docker history --no-trunc finally | grep -q OPENROUTER_API_KEY && fail "OPENROUTER_API_KEY appears in image history"
+history=$(docker history --no-trunc finally)
+! grep -q OPENROUTER_API_KEY <<<"$history" || fail "OPENROUTER_API_KEY appears in image history"
 ok "no env file and no key name in the image"
 
 workers=$(docker top "$NAME" | grep -c 'uvicorn app.main:app' || true)
 [ "$workers" = 1 ] || fail "uvicorn process count is $workers"
 ok "one uvicorn process"
 
-curl -fs --max-time 5 "$BASE/" | grep -qi '<html' || fail "/ is not HTML"
-asset=$(curl -fs --max-time 5 "$BASE/" | grep -o '/_next/static/[^"]*\.js' | head -1)
+page=$(curl -fs --max-time 5 "$BASE/")
+grep -qi '<html' <<<"$page" || fail "/ is not HTML"
+asset=$(grep -o '/_next/static/[^"]*\.js' <<<"$page" | head -1)
 [ -n "$asset" ] || fail "no /_next/static asset referenced"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$BASE$asset")" = 200 ] || fail "asset $asset"
 watchlist=$(curl -fs --max-time 5 "$BASE/api/watchlist")
 [ "$(echo "$watchlist" | grep -o '"ticker"' | wc -l)" = 10 ] || fail "watchlist does not hold ten tickers"
 ok "page, asset $asset and ten-item watchlist served"
+
+chat=$(curl -fs --max-time 5 "$BASE/api/chat")
+grep -q '"messages":\[' <<<"$chat" || fail "/api/chat has no messages list: $chat"
+points=$(curl -fs --max-time 5 "$BASE/api/portfolio/history")
+grep -q '"points":\[' <<<"$points" || fail "/api/portfolio/history has no points list: $points"
+ok "chat and portfolio history answer"
 
 [ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' --max-time 5 "$BASE/api/nope")" = "404 application/json" ] \
   || fail "/api/nope is not a JSON 404"
