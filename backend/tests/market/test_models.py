@@ -5,73 +5,65 @@ import pytest
 from app.market.models import PriceUpdate
 
 
+def make(price: float, previous: float, quoted_at: float = 1234567890.0) -> PriceUpdate:
+    return PriceUpdate(
+        ticker="AAPL",
+        price=price,
+        previous_price=previous,
+        quoted_at=quoted_at,
+        fetched_at=quoted_at + 1.0,
+    )
+
+
 class TestPriceUpdate:
     """Unit tests for the PriceUpdate model."""
 
     def test_price_update_creation(self):
-        """Test basic PriceUpdate creation."""
-        update = PriceUpdate(ticker="AAPL", price=190.50, previous_price=190.00, timestamp=1234567890.0)
+        """Source and receipt time are separate fields; timestamp aliases the source time."""
+        update = make(190.50, 190.00)
         assert update.ticker == "AAPL"
         assert update.price == 190.50
         assert update.previous_price == 190.00
-        assert update.timestamp == 1234567890.0
+        assert update.quoted_at == 1234567890.0
+        assert update.fetched_at == 1234567891.0
+        assert update.timestamp == update.quoted_at
 
     def test_change_calculation(self):
-        """Test price change calculation."""
-        update = PriceUpdate(ticker="AAPL", price=190.50, previous_price=190.00, timestamp=1234567890.0)
-        assert update.change == 0.50
+        assert make(190.50, 190.00).change == 0.50
 
     def test_change_negative(self):
-        """Test negative price change."""
-        update = PriceUpdate(ticker="AAPL", price=189.50, previous_price=190.00, timestamp=1234567890.0)
-        assert update.change == -0.50
+        assert make(189.50, 190.00).change == -0.50
+
+    def test_change_not_rounded(self):
+        """Derived values are stored unrounded; only the browser rounds."""
+        assert make(190.12345, 190.0).change == 190.12345 - 190.0
 
     def test_change_percent_up(self):
-        """Test percentage change calculation (up)."""
-        update = PriceUpdate(ticker="AAPL", price=190.00, previous_price=100.00, timestamp=1234567890.0)
-        assert update.change_percent == 90.0
+        assert make(190.00, 100.00).change_percent == 90.0
 
     def test_change_percent_down(self):
-        """Test percentage change calculation (down)."""
-        update = PriceUpdate(ticker="AAPL", price=100.00, previous_price=200.00, timestamp=1234567890.0)
-        assert update.change_percent == -50.0
+        assert make(100.00, 200.00).change_percent == -50.0
+
+    def test_change_percent_not_rounded(self):
+        assert make(190.50, 190.00).change_percent == (190.50 - 190.00) / 190.00 * 100
 
     def test_change_percent_zero_previous(self):
-        """Test percentage change with zero previous price."""
-        update = PriceUpdate(ticker="AAPL", price=100.00, previous_price=0.00, timestamp=1234567890.0)
-        assert update.change_percent == 0.0
+        assert make(100.00, 0.00).change_percent == 0.0
 
     def test_direction_up(self):
-        """Test direction calculation (up)."""
-        update = PriceUpdate(ticker="AAPL", price=191.00, previous_price=190.00, timestamp=1234567890.0)
-        assert update.direction == "up"
+        assert make(191.00, 190.00).direction == "up"
 
     def test_direction_down(self):
-        """Test direction calculation (down)."""
-        update = PriceUpdate(ticker="AAPL", price=189.00, previous_price=190.00, timestamp=1234567890.0)
-        assert update.direction == "down"
+        assert make(189.00, 190.00).direction == "down"
 
     def test_direction_flat(self):
-        """Test direction calculation (flat)."""
-        update = PriceUpdate(ticker="AAPL", price=190.00, previous_price=190.00, timestamp=1234567890.0)
-        assert update.direction == "flat"
+        assert make(190.00, 190.00).direction == "flat"
 
-    def test_to_dict(self):
-        """Test serialization to dictionary."""
-        update = PriceUpdate(ticker="AAPL", price=190.50, previous_price=190.00, timestamp=1234567890.0)
-        result = update.to_dict()
-
-        assert result["ticker"] == "AAPL"
-        assert result["price"] == 190.50
-        assert result["previous_price"] == 190.00
-        assert result["timestamp"] == 1234567890.0
-        assert result["change"] == 0.50
-        assert result["change_percent"] == 0.2632  # (0.50 / 190.00) * 100
-        assert result["direction"] == "up"
+    def test_serialization_lives_in_quotes_module(self):
+        """Serializing needs baseline, clock and session, which the model lacks."""
+        assert not hasattr(PriceUpdate, "to_dict")
 
     def test_immutability(self):
-        """Test that PriceUpdate is immutable."""
-        update = PriceUpdate(ticker="AAPL", price=190.50, previous_price=190.00, timestamp=1234567890.0)
-
+        update = make(190.50, 190.00)
         with pytest.raises(AttributeError):
-            update.price = 200.00  # Should raise error
+            update.price = 200.00

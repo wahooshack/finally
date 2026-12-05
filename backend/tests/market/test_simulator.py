@@ -125,3 +125,44 @@ class TestGBMSimulator:
         sim = GBMSimulator(tickers=["AAPL"])
         result = sim.step()
         assert result["AAPL"] == sim.get_price("AAPL")
+
+
+class TestReAdd:
+    """A removed ticker continues from its last price when it is added again."""
+
+    @staticmethod
+    def stepped(tickers):
+        sim = GBMSimulator(tickers=tickers)
+        for _ in range(50):
+            sim.step()
+        return sim
+
+    def test_unknown_ticker_keeps_its_price_over_three_cycles(self):
+        sim = self.stepped(["AAPL", "ZZZ"])
+        remembered = sim.get_price("ZZZ")
+        for _ in range(3):
+            sim.remove_ticker("ZZZ")
+            sim.add_ticker("ZZZ")
+            assert sim.get_price("ZZZ") == remembered
+
+    def test_seeded_ticker_keeps_its_price_over_three_cycles(self):
+        sim = self.stepped(["AAPL", "GOOGL"])
+        remembered = sim.get_price("AAPL")
+        assert remembered != SEED_PRICES["AAPL"]
+        for _ in range(3):
+            sim.remove_ticker("AAPL")
+            sim.add_ticker("AAPL")
+            assert sim.get_price("AAPL") == remembered
+
+    def test_never_seen_tickers_still_get_their_initial_price(self):
+        sim = self.stepped(["AAPL"])
+        sim.add_ticker("MSFT")
+        sim.add_ticker("QQQQ")
+        assert sim.get_price("MSFT") == SEED_PRICES["MSFT"]
+        assert 50.0 <= sim.get_price("QQQQ") <= 300.0
+
+    def test_removed_ticker_is_not_stepped_or_priced(self):
+        sim = self.stepped(["AAPL", "ZZZ"])
+        sim.remove_ticker("ZZZ")
+        assert "ZZZ" not in sim.step()
+        assert sim.get_price("ZZZ") is None

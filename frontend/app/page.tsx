@@ -1,0 +1,34 @@
+import { ChartPanel } from "../components/ChartPanel";
+import { ChatPanel } from "../components/ChatPanel";
+import { Header } from "../components/Header";
+import { HeatmapPanel } from "../components/HeatmapPanel";
+import { PnlPanel } from "../components/PnlPanel";
+import { PositionsPanel } from "../components/PositionsPanel";
+import { TradePanel } from "../components/TradePanel";
+import { TradesPanel } from "../components/TradesPanel";
+import { WatchlistPanel } from "../components/WatchlistPanel";
+
+/** The final page grid (D-01). Below 1440 x 900 the chat is a 40px rail and the center scrolls (D-04). */
+export default function Page() {
+  return (
+    <div className="grid h-dvh min-w-[1024px] grid-rows-[40px_minmax(0,1fr)] gap-2 p-2">
+      <Header />
+      <main className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_40px] gap-2 full:grid-cols-[320px_minmax(0,1fr)_320px]">
+        <div className="flex min-h-0 flex-col gap-2">
+          <WatchlistPanel />
+          <TradePanel />
+        </div>
+        <div className="min-h-0 overflow-y-auto" data-testid="center-column">
+          <div className="grid grid-cols-2 grid-rows-[320px_240px_240px_240px] gap-2 full:h-full full:grid-rows-[minmax(320px,5fr)_minmax(240px,3fr)_minmax(240px,3fr)]">
+            <ChartPanel />
+            <HeatmapPanel />
+            <PnlPanel />
+            <PositionsPanel />
+            <TradesPanel />
+          </div>
+        </div>
+        <ChatPanel />
+      </main>
+    </div>
+  );
+}

@@ -10,7 +10,7 @@ import random
 import numpy as np
 
 from .cache import PriceCache
-from .interface import MarketDataSource
+from .interface import FeedStatus, MarketDataSource
 from .seed_prices import (
     CORRELATION_GROUPS,
     CROSS_GROUP_CORR,
@@ -60,6 +60,7 @@ class GBMSimulator:
         self._tickers: list[str] = []
         self._prices: dict[str, float] = {}
         self._params: dict[str, dict[str, float]] = {}
+        self._last: dict[str, float] = {}  # price of each removed ticker, for re-adds
 
         # Cholesky decomposition of the correlation matrix (for correlated moves)
         self._cholesky: np.ndarray | None = None
@@ -129,7 +130,7 @@ class GBMSimulator:
         if ticker not in self._prices:
             return
         self._tickers.remove(ticker)
-        del self._prices[ticker]
+        self._last[ticker] = self._prices.pop(ticker)
         del self._params[ticker]
         self._rebuild_cholesky()
 
@@ -148,7 +149,10 @@ class GBMSimulator:
         if ticker in self._prices:
             return
         self._tickers.append(ticker)
-        self._prices[ticker] = SEED_PRICES.get(ticker, random.uniform(50.0, 300.0))
+        if ticker in self._last:
+            self._prices[ticker] = self._last[ticker]
+        else:
+            self._prices[ticker] = SEED_PRICES.get(ticker, random.uniform(50.0, 300.0))
         self._params[ticker] = TICKER_PARAMS.get(ticker, dict(DEFAULT_PARAMS))
 
     def _rebuild_cholesky(self) -> None:
@@ -201,8 +205,11 @@ class SimulatorDataSource(MarketDataSource):
     """MarketDataSource backed by the GBM simulator.
 
     Runs a background asyncio task that calls GBMSimulator.step() every
-    `update_interval` seconds and writes results to the PriceCache.
+    `update_interval` seconds and writes results to the PriceCache. Quotes are
+    stamped with the cache clock, so quoted_at equals fetched_at.
     """
+
+    market_mode = "simulator"
 
     def __init__(
         self,
@@ -212,22 +219,23 @@ class SimulatorDataSource(MarketDataSource):
     ) -> None:
         self._cache = price_cache
         self._interval = update_interval
-        self._event_prob = event_probability
-        self._sim: GBMSimulator | None = None
+        self._sim = GBMSimulator(tickers=[], event_probability=event_probability)
         self._task: asyncio.Task | None = None
+        self._status: FeedStatus = "starting"
+
+    @property
+    def feed_status(self) -> FeedStatus:
+        return self._status
 
     async def start(self, tickers: list[str]) -> None:
-        self._sim = GBMSimulator(
-            tickers=tickers,
-            event_probability=self._event_prob,
-        )
-        # Seed the cache with initial prices so SSE has data immediately
         for ticker in tickers:
-            price = self._sim.get_price(ticker)
-            if price is not None:
-                self._cache.update(ticker=ticker, price=price)
+            self._sim.add_ticker(ticker)
+        # Seed the cache with initial prices so SSE has data immediately
+        for ticker in self._sim.get_tickers():
+            self._cache.update(ticker=ticker, price=self._sim.get_price(ticker))
         self._task = asyncio.create_task(self._run_loop(), name="simulator-loop")
-        logger.info("Simulator started with %d tickers", len(tickers))
+        self._status = "healthy"
+        logger.info("Simulator started with %d tickers", len(self._sim.get_tickers()))
 
     async def stop(self) -> None:
         if self._task and not self._task.done():
@@ -240,31 +248,28 @@ class SimulatorDataSource(MarketDataSource):
         logger.info("Simulator stopped")
 
     async def add_ticker(self, ticker: str) -> None:
-        if self._sim and ticker not in self._sim.get_tickers():
+        if ticker not in self._sim.get_tickers():
             self._sim.add_ticker(ticker)
             # Seed cache immediately so the ticker has a price right away
-            price = self._sim.get_price(ticker)
-            if price is not None:
-                self._cache.update(ticker=ticker, price=price)
+            self._cache.update(ticker=ticker, price=self._sim.get_price(ticker))
             logger.info("Simulator: added ticker %s", ticker)
 
     async def remove_ticker(self, ticker: str) -> None:
-        if self._sim:
-            self._sim.remove_ticker(ticker)
+        self._sim.remove_ticker(ticker)
         self._cache.remove(ticker)
         logger.info("Simulator: removed ticker %s", ticker)
 
     def get_tickers(self) -> list[str]:
-        return self._sim.get_tickers() if self._sim else []
+        return self._sim.get_tickers()
 
     async def _run_loop(self) -> None:
         """Core loop: step the simulation, write to cache, sleep."""
         while True:
             try:
-                if self._sim:
-                    prices = self._sim.step()
-                    for ticker, price in prices.items():
-                        self._cache.update(ticker=ticker, price=price)
+                for ticker, price in self._sim.step().items():
+                    self._cache.update(ticker=ticker, price=price)
+                self._status = "healthy"
             except Exception:
+                self._status = "degraded"
                 logger.exception("Simulator step failed")
             await asyncio.sleep(self._interval)

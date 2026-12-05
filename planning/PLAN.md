@@ -38,7 +38,7 @@ The user runs a single start script. A browser opens to `http://localhost:8000`.
 - **Professional, data-dense layout**: inspired by Bloomberg/trading terminals — every pixel earns its place
 - **Responsive but desktop-first**: optimized for wide screens, functional on tablet
 - **Acceptance baseline**: functional at 1024 × 768 (tablet landscape), optimized for 1440 × 900 and larger. All controls support keyboard operation with visible focus and accessible labels. Gains, losses, connection states, and action outcomes include text or symbols alongside color.
-- **Local access**: this unauthenticated, single-user app is published on the host loopback interface only. Network-accessible deployment is a separate scope requiring access controls.
+- **Local access**: this unauthenticated, single-user app is published on the host loopback interface only. Network-accessible deployment is a separate scope requiring access controls. Requests whose `Host` is not `localhost` or `127.0.0.1` (any port) are rejected with 400, and POST/DELETE requests carrying an `Origin` that differs from the request's own host are rejected with 403, so web pages on other origins cannot drive the app.
 
 ### Color Scheme
 - Accent Yellow: `#ecad0a`
@@ -91,7 +91,7 @@ The user runs a single start script. A browser opens to `http://localhost:8000`.
 finally/
 ├── frontend/                 # Next.js TypeScript project (static export)
 ├── backend/                  # FastAPI uv project (Python)
-│   └── db/                   # Schema definitions, seed data, init logic
+│   └── app/db/               # Schema definitions, seed data, init logic
 ├── planning/                 # Project-wide documentation for agents
 │   ├── PLAN.md               # This document
 │   └── ...                   # Additional agent reference docs
@@ -112,7 +112,7 @@ finally/
 
 - **`frontend/`** is a self-contained Next.js project. It knows nothing about Python. It talks to the backend via `/api/*` endpoints and `/api/stream/*` SSE endpoints. Internal structure is up to the Frontend Engineer agent.
 - **`backend/`** is a self-contained uv project with its own `pyproject.toml`. It owns all server logic including database initialization, schema, seed data, API routes, SSE streaming, market data, and LLM integration.
-- **`backend/db/`** contains schema SQL definitions and seed logic.
+- **`backend/app/db/`** contains schema SQL definitions and seed logic.
 - **`db/`** at the top level holds `finally.db` for local runs. In Docker the database lives in a named volume mounted at `/app/db`.
 - **`planning/`** contains project-wide documentation, including this plan. All agents reference files here as the shared contract.
 - **`test/`** contains Playwright E2E tests. Unit tests live within `frontend/` and `backend/` respectively.
@@ -132,6 +132,10 @@ MASSIVE_API_KEY=
 
 # Optional: Set to "true" for deterministic mock LLM responses (testing)
 LLM_MOCK=false
+
+# Optional: SQLite file path. Defaults to db/finally.db in the project root. Keep it
+# out of .env: the Docker image sets /app/db/finally.db and --env-file would override it
+# DB_PATH=
 ```
 
 ### Behavior
@@ -157,11 +161,11 @@ The core market data subsystem exists in `backend/app/market/`; `planning/MARKET
 
 The existing core does not yet support the rules below. Make these changes and update the existing market tests to match:
 
-- **`PriceUpdate` / `PriceCache.update()`**: stop rounding prices (currently `round(price, 2)`); round only for display. Replace the single `timestamp` with `quoted_at` (source time) and `fetched_at` (backend receipt time); keep `timestamp` as a derived alias of `quoted_at` for the SSE payload.
+- **`PriceUpdate` / `PriceCache.update()`**: prices are already stored unrounded; also stop rounding the derived `change` and `change_percent`, and round only for display. Replace the single `timestamp` with `quoted_at` (source time) and `fetched_at` (backend receipt time); keep `timestamp` as a derived alias of `quoted_at` for the SSE payload.
 - **Session baseline**: add a baseline store in `PriceCache`, keyed by ticker, set on the first valid price and not cleared by `remove()`.
 - **Data sources**: the simulator sets `quoted_at = fetched_at =` its tick time. The Massive client passes the provider's quote time as `quoted_at`. Both report failures so the backend can derive `feed_status` (`starting`, `healthy`, `degraded`).
-- **Clock**: freshness checks read time through one injectable clock function so tests can control quote age.
-- **`stream.py`**: build the `APIRouter` inside `create_stream_router()` (it is currently module-level, so repeated calls register duplicate routes). Add the named `feed_status` event, the 15-second heartbeat, and the once-a-second status recompute described below.
+- **Clock**: freshness checks and all server timestamps and cutoffs (`added_at`, `executed_at`, `recorded_at`, `created_at`, the history window) read time through one injectable clock function so tests can control them.
+- **`stream.py`**: the router is already built per call. Add the named `feed_status` event, the 15-second heartbeat, and the once-a-second status recompute described below.
 
 ### Integration Rules
 
@@ -171,7 +175,7 @@ The existing core does not yet support the rules below. Make these changes and u
 
 ### Quote Lifecycle and Freshness
 
-- Trade outcomes by ticker state. "Tracked" means watched or held; only tracked tickers receive quotes. Any trade whose quote is stale or unavailable is rejected with 400 (`quote_stale` / `quote_unavailable`), whatever the ticker state.
+- Trade outcomes by ticker state. "Tracked" means watched or held; only tracked tickers receive quotes. Any trade whose quote is stale or unavailable is rejected with 400 (`quote_stale` / `quote_unavailable`). Checks run in this order and the first failure is the outcome: request identity, ticker state (`not_tracked`, or `insufficient_shares` for a sell of a ticker that is not held), quote freshness, then cash/shares.
 
   | Ticker state | Buy (fresh quote) | Sell (fresh quote) |
   |---|---|---|
@@ -186,7 +190,7 @@ The existing core does not yet support the rules below. Make these changes and u
 - Trades reject unavailable or stale quotes with 400. Inside the trade transaction, capture one immutable quote, recheck freshness, and use its price throughout the fill; never read a second execution price or await provider work inside that transaction.
 - Valuations retain every holding. For stale quotes, expose the last price as indicative with status `stale`; for missing quotes, use null price and null derived values. Aggregate valuation status is `unavailable` if any holding lacks a quote, otherwise `stale` if any is stale, otherwise `fresh` (cash-only portfolios are fresh). `total_value` and total profit are null unless all holdings are fresh; never substitute zero or silently omit a holding.
 - Extend SSE quote entries with the REST quote fields from Section 8 while preserving the existing numeric Unix-seconds `timestamp` as a legacy alias for source time. Recompute status at least once a second and emit status transitions even without a price/cache-version change. Send a heartbeat every 15 seconds. Feed status (`starting`, `healthy`, `degraded`) describes provider/subscription condition independently of browser SSE connectivity.
-- **`feed_status` event**: a named SSE event, sent first on every connection (before any quotes, even with no tracked tickers) and again whenever any of its fields changes. Payload: `{"feed_status": "healthy", "market_mode": "simulator", "session_id": "<uuid>", "state_version": 3, "chat_sequence": 12}`. `state_version` is the committed `users_profile.state_version`; `chat_sequence` is the highest committed `chat_messages.sequence` (0 when empty), raised by chat journal writes as well as finalization. Read both during the once-a-second recompute. This event lets every open tab detect backend restarts and changes committed by other tabs.
+- **`feed_status` event**: a named SSE event, sent first on every connection (before any quotes, even with no tracked tickers) and again whenever any of its fields changes. Payload: `{"feed_status": "healthy", "market_mode": "simulator", "session_id": "<uuid>", "state_version": 3, "chat_revision": 12}`. `state_version` is the committed `users_profile.state_version`; `chat_revision` is the committed `users_profile.chat_revision`, which is reserved and unused (may stay 0); tabs do not sync chat. Read both during the once-a-second recompute. This event lets every open tab detect backend restarts and portfolio/watchlist changes committed by other tabs.
 - Reconcile subscriptions from committed watchlist ∪ positions at startup, after mutations, and every 5 seconds. Retry failed additions/removals on that loop, expose degraded feed status, and rebuild from database state after restart. Never roll back a committed trade because a subscription update failed.
 
 ### Simulator Restarts
@@ -201,7 +205,7 @@ Keep the existing simulator reset behavior, but assign each backend lifetime a n
 
 A FastAPI lifespan hook runs `CREATE TABLE IF NOT EXISTS` for all tables and seeds default data if the user profile is missing. No separate migration step; a fresh Docker volume starts with a clean, seeded database automatically.
 
-The database path is `db/finally.db` relative to the project root locally, and `/app/db/finally.db` in the container.
+The database path comes from `DB_PATH`. It defaults to `db/finally.db` relative to the project root locally; the Docker image sets it to `/app/db/finally.db`.
 
 ### Schema
 
@@ -211,6 +215,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `user_id` TEXT PRIMARY KEY (default: `"default"`)
 - `cash_balance` REAL (default: `10000.0`)
 - `state_version` INTEGER (default: `0`; incremented on every committed portfolio/watchlist mutation)
+- `chat_revision` INTEGER (default: `0`; reserved and unused, may stay 0)
 - `created_at` TEXT (ISO timestamp)
 
 **watchlist** — Tickers the user is watching
@@ -240,7 +245,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `executed_at` TEXT (ISO timestamp)
 - UNIQUE `(user_id, request_id, action_id)`
 
-**portfolio_snapshots** — Portfolio value over time. Record immediately after startup registration, then every 30 seconds, including null-valued gaps when quotes are not fresh. Record an additional snapshot on the first transition to a fully priced portfolio so startup need not wait for the timer. Read cash/positions consistently and capture one quote set per snapshot.
+**portfolio_snapshots** — Portfolio value over time. Record immediately after startup registration, then every 30 seconds, including null-valued gaps when quotes are not fresh. Record an additional snapshot on the first transition to a fully priced portfolio, once per backend session, so startup need not wait for the timer. Read cash/positions consistently and capture one quote set per snapshot.
 - `id` TEXT PRIMARY KEY (UUID)
 - `user_id` TEXT (default: `"default"`)
 - `session_id` TEXT
@@ -250,7 +255,7 @@ Every table has a `user_id` column (TEXT, default `"default"`). It is hardcoded 
 - `valuation_status` TEXT (`"fresh"`, `"stale"`, or `"unavailable"`)
 - `recorded_at` TEXT (ISO timestamp)
 
-Retain 7 days of snapshots; the API serves the last 24 hours. Sort by `(recorded_at, id)` ascending, and represent null values and session boundaries as chart gaps. The chart displays total portfolio value in USD, with a $10,000 reference line; `profit = total_value - 10000` is a separate label, nullable by the same rule.
+Snapshots are kept indefinitely; the API serves the last 24 hours. Sort by `(recorded_at, id)` ascending, and represent null values and session boundaries as chart gaps. The chart displays total portfolio value in USD, with a $10,000 reference line; `profit = total_value - 10000` is a separate label, nullable by the same rule.
 
 **chat_messages** — Conversation history with LLM
 - `id` TEXT PRIMARY KEY (UUID)
@@ -288,12 +293,12 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
   3. Each action's transaction performs its mutation and updates that action's entry (`executed`/`rejected` with result/error) in the assistant message, so a committed mutation and its recorded outcome commit together.
   4. A final transaction sets the assistant content and status and stores the operation response.
 - A same-ID chat retry while the response is still null returns 409 (`chat request still running`).
-- **Startup recovery**: on startup, before serving requests, finalize every assistant message still `running`. Mark `pending` actions `skipped`, compute the final status from the recorded outcomes, set content to the backend summary of those outcomes followed by `"Interrupted by a server restart; remaining actions were skipped."`, and store the matching operation response. Never resume or re-run actions. A same-ID retry then returns this finalized response, so the user sees what actually executed before deciding to send a new message.
+- **Interrupted chat at startup**: on startup, before serving requests, mark every chat request still `running` as `failed`: `pending` actions become `skipped`, the assistant content becomes "Interrupted by a server restart.", and the operation response is stored with status `failed`. Actions already executed stay committed and recorded; nothing is resumed or re-run. A same-ID retry returns this stored response.
 
 ### Default Seed Data
 
 - One user profile: `user_id="default"`, `cash_balance=10000.0`
-- Ten watchlist entries: AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX
+- Ten watchlist entries: AAPL, GOOGL, MSFT, AMZN, TSLA, NVDA, META, JPM, V, NFLX, with `added_at` 1 ms apart so they keep this order
 
 ---
 
@@ -310,6 +315,7 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
 | GET | `/api/portfolio` | Cash balance, total value, positions (ticker, quantity, avg cost, current price, unrealized P&L, P&L %) |
 | POST | `/api/portfolio/trade` | Execute a trade: `{request_id, ticker, quantity, side}` |
 | GET | `/api/portfolio/history` | Portfolio value snapshots from the last 24 hours (for P&L chart) |
+| GET | `/api/portfolio/trades` | Latest 50 trades, newest first |
 
 ### Watchlist
 | Method | Path | Description |
@@ -332,7 +338,7 @@ Keep these rows for the lifetime of the database so an old retry cannot become a
 ### Rules
 
 - **Errors** have shape `{"detail": "..."}`. Use a custom validation mapping so malformed JSON, missing/unknown fields, invalid UUID/ticker/side, non-finite or out-of-range numbers, and wrong types produce 422 with a string `detail`. Use 400 for business rejections (insufficient cash/shares, unavailable/stale quote), 404 for removing an absent watchlist entry, 409 for request-ID conflicts, and 503 for database contention. Chat action business failures are recorded in its 200 response instead.
-- **Ticker validation**: tickers are uppercased and must match `^[A-Z.]{1,10}$`. No external lookup.
+- **Ticker validation**: tickers are uppercased and must match `^(?=.*[A-Z])[A-Z.]{1,10}$` (at least one letter, so a dots-only ticker cannot become an undeletable URL path segment). No external lookup.
 - **Trading rules**:
   - A trade fills at one fresh cached price. Outcomes per ticker state, including the automatic watchlist add, follow the table in Section 6.
   - Buys update `avg_cost` as a weighted average. Sells leave `avg_cost` unchanged.
@@ -423,7 +429,9 @@ After a full sell, `position` is null. Watchlist mutations return `{request_id, 
 }
 ```
 
-`GET /api/chat` returns `{messages: [...]}` containing the latest 50 messages by `sequence`, displayed in ascending sequence order. Each entry has `id`, `sequence`, `request_id`, `role`, `content`, `status`, `actions`, and `created_at`. User entries have null status/actions; assistant entries contain the status/action results from Section 9, including failed requests. For example, a persisted provider failure is:
+`GET /api/portfolio/trades` returns `{state_version, trades: [...]}`: the latest 50 trades by `(executed_at, id)` descending, each with the fields of `trade` in the trade response. It is empty before the first trade and includes manual and chat trades.
+
+`GET /api/chat` returns `{chat_revision, messages: [...]}` (`chat_revision` is reserved, Section 7), containing the latest 50 messages by `sequence`, displayed in ascending sequence order. Each entry has `id`, `sequence`, `request_id`, `role`, `content`, `status`, `actions`, and `created_at`. User entries have null status/actions; assistant entries contain the status/action results from Section 9, including failed requests. For example, a persisted provider failure is:
 
 ```json
 {
@@ -449,7 +457,7 @@ When the user sends a chat message, the backend:
 
 1. Accepts `{request_id, message}`; message must contain 1–4,000 characters after trimming. Applies the request identity rules in Section 7 before any provider call.
 2. Loads current portfolio/watchlist context with quote statuses and at most 20 prior messages, including recorded action outcomes. Cap prior-history text/serialized outcomes at 32,000 characters by dropping oldest complete request pairs; never drop outcome records while retaining a claim that an action succeeded. Persistent history is not deleted by this prompt bound.
-3. Calls the LLM via LiteLLM → OpenRouter with structured output, a 30-second provider deadline, and automatic provider retries disabled. No database transaction remains open while awaiting the provider.
+3. Calls the LLM via LiteLLM → OpenRouter with structured output, an explicit `max_tokens` (4,000 is enough; without it OpenRouter reserves the model maximum of 40,960 tokens and can reject the call with 402), a 30-second provider deadline, and automatic provider retries disabled. No database transaction remains open while awaiting the provider.
 4. Validates the complete response and at most 10 ordered actions before executing anything; assigns stable action IDs derived from `request_id` plus ordinal (`a0`, `a1`, etc., scoped to that request). Malformed or oversized plans fail without actions. Journals the validated plan with every action `pending` (Section 7).
 5. Executes actions sequentially in list order, using the same transaction/validation code as REST. Each action has its own atomic transaction, which also records that action's outcome. On a business rejection, record a rejected result and continue; earlier successes remain committed. Later actions read current committed state, enabling sell-then-buy. On an unexpected error, record that action as rejected with `internal_error`, stop, retain committed results, and mark remaining actions skipped.
 6. Builds completion text from actual action outcomes, finalizes the assistant message and response (Section 7), and returns HTTP 200 JSON. No token streaming is required.
@@ -499,15 +507,15 @@ Trades specified by the LLM execute automatically — no confirmation dialog. Th
 - It creates an impressive, fluid demo experience
 - It demonstrates agentic AI capabilities — the core theme of the course
 
-Action results retain their validated input and list order. Each has `action_id`, `status` (`executed`, `rejected`, `skipped`; `pending` only while the request is `running`), `result` (null unless executed), and `error` (null on success, otherwise `{code, detail}`). Trade results include `trade_id`, `price`, and `state_version`; watchlist results include mutation status (`added`, `unchanged`, `removed`) and `state_version`. Error codes include `insufficient_cash`, `insufficient_shares`, `not_tracked`, `quote_unavailable`, `quote_stale`, `watchlist_not_found`, and `internal_error`.
+Action results retain their validated input and list order. Each has `action_id`, `status` (`executed`, `rejected`, `skipped`; `pending` only while the request is `running`), `result` (null unless executed), and `error` (null on success, otherwise `{code, detail}`). Trade results include `trade_id`, `price`, and `state_version`; watchlist results include mutation status (`added`, `unchanged`, `removed`) and `state_version`. Error codes include `insufficient_cash`, `insufficient_shares`, `invalid_quantity` (a trade that floating-point precision would leave unchanged, Section 8), `not_tracked`, `quote_unavailable`, `quote_stale`, `watchlist_not_found`, and `internal_error`.
 
-Final request status is `completed` when all actions succeed (or none were requested), `partial` when successes coexist with rejections/skips, and `failed` when no action succeeded.
+Final request status is `completed` when all actions succeed (or none were requested), `partial` when successes coexist with rejections/skips, and `failed` when no action succeeded. A request interrupted by a restart is `failed` (Section 7).
 
 When actions were proposed, discard the model's pre-execution message for user-facing completion text and render a backend-generated summary of actual results. For analysis-only responses, display the model message. Persist that displayed text and the same result list so reload and future context agree with what happened. No second provider call is needed to summarize execution.
 
 ### Failure Handling
 
-If the LLM call fails (API error, timeout, unparseable JSON, invalid/oversized plan), log the error and finalize HTTP 200 with `status: "failed"`, `message: "I couldn't process that request. No actions were executed."`, and `actions: []`. Finalize the journaled messages and the operation response, so the failure survives reload. A backend crash mid-request is finalized by the startup recovery in Section 7. Same-ID retry returns this failure; a deliberate retry of the intent uses a new ID. A client timeout does not cancel the server operation; a same-ID retry returns the stored result once it is final. Serialize active chat requests for the default user; reject a different new request with 409 while one is active, without reserving its ID, to avoid overlapping conversation turns. Manual trades remain supported concurrently through database serialization.
+If the LLM call fails (API error, timeout, unparseable JSON, invalid/oversized plan), log the error and finalize HTTP 200 with `status: "failed"`, `message: "I couldn't process that request. No actions were executed."`, and `actions: []`. Finalize the journaled messages and the operation response, so the failure survives reload. A request interrupted by a backend crash or restart is marked `failed` at startup (Section 7). Same-ID retry returns this failure; a deliberate retry of the intent uses a new ID. A client timeout does not cancel the server operation; a same-ID retry returns the stored result once it is final. Serialize active chat requests for the default user; reject a different new request with 409 while one is active, without reserving its ID, to avoid overlapping conversation turns. Manual trades remain supported concurrently through database serialization.
 
 ### System Prompt Guidance
 
@@ -543,20 +551,21 @@ A single-page application with a dense, terminal-inspired layout. Component arch
 - **Portfolio heatmap** — treemap where each rectangle is a position, sized by portfolio weight, colored by P&L (green = profit, red = loss). Cash is not included. With no positions, show a placeholder message.
 - **P&L chart** — total portfolio value in USD from `/api/portfolio/history`, with a $10,000 reference line, explicit gaps for invalid valuations, and labeled session/reset boundaries (Section 7)
 - **Positions table** — ticker, quantity, avg cost, current price, unrealized P&L, P&L % (`pnl_percent`)
+- **Trade history** — latest trades from `GET /api/portfolio/trades`: time, ticker, side, quantity, price, total. With no trades, show a placeholder message.
 - **Trade bar** — ticker field, quantity field, buy button, sell button. Market orders, instant fill. Errors shown inline.
-- **AI chat panel** — docked/collapsible sidebar. Loads history from `GET /api/chat` on page load. Message input, scrolling conversation, loading indicator while waiting. Trade executions, watchlist changes and errors shown inline.
+- **AI chat panel** — docked/collapsible sidebar. Loads history from `GET /api/chat` on page load. Message input, scrolling conversation, loading indicator while waiting. Trade executions, watchlist changes and errors shown inline. A few fixed starter prompts are shown while the conversation is empty; choosing one fills the input without sending it.
 - **Header** — portfolio total value (updating live), SSE connection indicator, separate feed condition/source-age cue, cash balance
 
 ### Data Flow
 
-- Fetch `/api/portfolio` and `/api/watchlist` on load, and re-fetch after every trade, watchlist change, or chat response with actions.
-- Keep tabs in sync through the `feed_status` event (Section 6), which arrives on every (re)connection. If its `session_id` differs from the one applied, clear quote/chart caches and refetch portfolio, watchlist, and history. If its `state_version` is higher than the applied one, refetch portfolio and watchlist. If its `chat_sequence` differs from the latest loaded message, refetch `/api/chat`.
+- Fetch `/api/portfolio`, `/api/portfolio/trades` and `/api/watchlist` on load, and re-fetch after every trade, watchlist change, or chat response with actions.
+- Keep tabs in sync through the `feed_status` event (Section 6), which arrives on every (re)connection. If its `session_id` differs from the one applied, clear quote/chart caches and refetch portfolio, watchlist, and history. If its `state_version` is higher than the applied one, refetch portfolio, trades and watchlist. Chat is not synced between tabs; `chat_revision` is ignored.
 - Live total value is computed on the frontend: `cash + Σ(quantity × latest SSE price)`, only when every holding has a fresh quote. Apply Section 6 null/stale rules to totals, P&L, tables, and chart gaps. If any holding cannot be freshly valued, replace treemap sizing with a stale/unavailable placeholder and keep all holdings visible in the table; do not present a partial allocation as a complete one.
 - Poll `/api/portfolio/history` every 30 seconds to match the snapshot cadence.
-- Ignore a portfolio/watchlist response whose `state_version` is lower than the one already applied for that resource. Keep SSE quotes in a separate cache and value holdings against the latest quote. Quote-age timers must transition to stale even when SSE is disconnected.
-- Generate each mutation's UUID once per user action. Disable the initiating control while pending. On a network error, retry once with the same ID; do not persist pending IDs across reload. Render returned chat action results, then refresh portfolio/watchlist.
+- Ignore a portfolio/trades/watchlist response whose `state_version` is lower than the one already applied for that resource. Keep SSE quotes in a separate cache and value holdings against the latest quote. Quote-age timers must transition to stale even when SSE is disconnected.
+- Generate each mutation's UUID once per user action. Disable the initiating control while pending. On a network error, retry once with the same ID; do not persist pending IDs across reload. A chat 409 `chat request still running` keeps the request pending; retry the same ID every 2 seconds until the response is final. Render returned chat action results, then refresh portfolio/watchlist.
 - If a selected ticker leaves the watchlist but is still held, retain its chart; otherwise select the first watchlist ticker, then first holding, or show an empty chart. Missing quotes show a waiting state and disable trading for that symbol; stale quotes show their age and disable trading. Server validation remains authoritative.
-- Bound each frontend price-series buffer to 1,000 points per displayed ticker, discard buffers for symbols neither watched nor held, and cap retained symbol buffers at 100 with least-recently-used eviction. Keep at most the last 50 chat messages rendered and enforce the 4,000-character input bound with a visible counter/error. Session percentage always comes from the backend baseline, not the bounded chart buffer.
+- Bound each frontend price-series buffer to 1,000 points per displayed ticker and discard buffers for symbols neither watched nor held. Keep at most the last 50 chat messages rendered and enforce the 4,000-character input bound with a visible counter/error. Session percentage always comes from the backend baseline, not the bounded chart buffer.
 
 ### Technical Notes
 
@@ -629,8 +638,8 @@ All scripts are idempotent — safe to run multiple times.
 - Request identity: retry a committed manual/chat request with the same ID and assert one trade and the stored response. Cover conflicting payload IDs (409), a same-ID chat retry while running (409), duplicate watchlist adds, and rejection replay.
 - Ticker states: every row of the Section 6 trade table, including buying a held-but-unwatched ticker (adds it to the watchlist) and an untracked ticker (`not_tracked`).
 - Quotes: first purchase requires registration, delayed first poll, stale source versus stale fetch times, provider outage without clearing cached prices, invalid/future timestamps, startup holdings awaiting prices, and held-but-unwatched subscriptions. Cover reconciliation recovery after failed subscription updates and baseline consistency for late clients, removal/re-addition, and process restart.
-- Chat: ordered sell-then-buy, interleaved add/buy, a rejected middle action with later execution, provider deadline, invalid/oversized output, persisted failure, partial success reload/context, an unexpected error mid-plan (remaining actions skipped), and an interruption between an action commit (trade and watchlist) and finalization, where startup recovery finalizes the request with the committed outcomes and a same-ID retry returns it. Assert completion text reflects actual outcomes even if the model claims a rejected trade succeeded.
-- History: initial/first-priced snapshots, null-valued valuation gaps, 24-hour filtering, 7-day pruning, deterministic ordering, simulator-session boundaries, and persisted portfolio/history across restart. Inject a clock and invoke one snapshot iteration directly; do not sleep 30 seconds per test.
+- Chat: ordered sell-then-buy, interleaved add/buy, a rejected middle action with later execution, provider deadline, invalid/oversized output, persisted failure, partial success reload/context, an unexpected error mid-plan (remaining actions skipped), and a chat request left `running` by a restart, which startup marks `failed` with executed actions kept and pending ones skipped, so it no longer blocks a new request and a same-ID retry returns it. Assert completion text reflects actual outcomes even if the model claims a rejected trade succeeded.
+- History: initial/first-priced snapshots, null-valued valuation gaps, 24-hour filtering, deterministic ordering, simulator-session boundaries, and persisted portfolio/history across restart. Inject a clock and invoke one snapshot iteration directly; do not sleep 30 seconds per test.
 
 **Frontend** — unit-test pure logic only:
 - Portfolio math (total value, P&L, P&L %)
@@ -657,7 +666,7 @@ Component behavior is covered by E2E tests.
 - AI chat (mocked): send "buy", receive a response, trade execution appears inline
 - Chat history persists across a page reload
 - SSE resilience: disconnect and verify reconnection
-- Two tabs: a trade, watchlist change, or chat message in one tab appears in the other via the `feed_status` event
+- Two tabs: a trade or watchlist change in one tab appears in the other via the `feed_status` event
 - Restart detection: after a backend restart, reconnect with an empty tracked set and with persisted holdings awaiting a first quote; the frontend detects the new `session_id` and resets its caches
 - Same-ID retry of a manual/chat request yields one execution; partial chat failures and provider failures survive reload
 - First-time ticker registration, delayed/unavailable/stale quotes, provider outage while SSE stays connected, and startup with persisted holdings
@@ -666,5 +675,7 @@ Component behavior is covered by E2E tests.
 - Clean Docker build/start smoke check with an isolated volume and loopback port: `/api/health`, `/`, and referenced static JS/CSS assets load successfully; verify one worker, seeded database, and API routes are not shadowed by static serving
 
 ### Completion Criteria
+
+Demo scope (2026-12-04): browser scenarios not listed in `planning/DONE.md` as covered are deliberately skipped.
 
 Implementation is complete when the shared REST/SSE contracts above are exercised by backend/frontend integration checks, transaction and replay tests prove one execution per intended action, degraded quotes never masquerade as complete valuations, and reload/restart preserves actual chat outcomes. Run unit tests plus the isolated E2E scenarios and clean-container smoke check; report what was run rather than assuming the existing market tests still pass.

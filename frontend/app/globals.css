@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@custom-variant full (@media (min-width: 1440px) and (min-height: 900px));
+
+@theme static {
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  --color-bg: #0d1117;
+  --color-panel: #161b22;
+  --color-raised: #1c2128;
+  --color-line: #30363d;
+  --color-line-subtle: #21262d;
+  --color-text: #e6edf3;
+  --color-muted: #8b949e;
+  --color-up: #3fb950;
+  --color-down: #f85149;
+  --color-accent: #ecad0a;
+  --color-primary: #209dd7;
+  --color-submit: #753991;
+  --color-flash-up: rgb(63 185 80 / 0.28);
+  --color-flash-down: rgb(248 81 73 / 0.28);
+  --color-chart-fill-top: rgba(32, 157, 215, 0.28);
+  --color-chart-fill-bottom: rgba(32, 157, 215, 0);
+}
+
+html {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-muted) var(--color-raised);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 400 14px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Title-bar controls sit inside the clipped panel, so their ring is drawn inside the control.
+   Unlayered like the rule above and placed after it; a Tailwind utility would lose to it. */
+.focus-inset:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Row selection (U-02). The select button has no ring of its own; the row draws an inset one so the
+   list's clipping cannot hide it. Unlayered and after the global rule above. */
+.row-select:focus-visible {
+  outline: none;
+}
+
+li:has(.row-select:focus-visible),
+tr:has(.row-select:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* Row remove control. It takes no pointer events while hidden: on a touch device the first tap on
+   the right end of an unselected row must select the row, not hit an invisible button. */
+.row-remove {
+  opacity: 0;
+  pointer-events: none;
+}
+
+li:hover .row-remove,
+li:focus-within .row-remove,
+li[data-selected="true"] .row-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  li:hover .row-remove,
+  li:focus-within .row-remove {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  li[data-selected="true"] .row-remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Watchlist price flash (WATCH-04). The row script sets data-flash and the snap class, forces a
+   reflow and removes snap, so tint and triangle snap on and then fade over 500 ms. */
+.price-cell {
+  transition: background-color 500ms ease-out;
+}
+
+.price-cell.snap {
+  transition: none;
+}
+
+.price-cell[data-status]:not([data-status="fresh"]) {
+  color: var(--color-muted);
+}
+
+/* Session change (MKT-02). Colour by sign; a row that is not fresh is muted like its price. Unlayered,
+   and the muted rule is placed last with higher specificity so it wins over the sign colours. */
+.change-cell[data-sign="up"] {
+  color: var(--color-up);
+}
+
+.change-cell[data-sign="down"] {
+  color: var(--color-down);
+}
+
+.change-cell[data-sign="flat"] {
+  color: var(--color-muted);
+}
+
+.change-cell[data-status]:not([data-status="fresh"]) {
+  color: var(--color-muted);
+}
+
+.tick {
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+
+.price-cell.snap[data-flash="up"] {
+  background-color: var(--color-flash-up);
+}
+
+.price-cell.snap[data-flash="down"] {
+  background-color: var(--color-flash-down);
+}
+
+.price-group:has(.price-cell.snap[data-flash="up"]) .tick-up,
+.price-group:has(.price-cell.snap[data-flash="down"]) .tick-down {
+  opacity: 1;
+  transition: none;
+}
+
+/* Reduced motion: tint and triangle show while data-flash is set and vanish without fading. */
+@media (prefers-reduced-motion: reduce) {
+  .price-cell,
+  .tick {
+    transition: none;
+  }
+
+  .price-cell[data-flash="up"] {
+    background-color: var(--color-flash-up);
+  }
+
+  .price-cell[data-flash="down"] {
+    background-color: var(--color-flash-down);
+  }
+
+  .price-group:has(.price-cell[data-flash="up"]) .tick-up,
+  .price-group:has(.price-cell[data-flash="down"]) .tick-down {
+    opacity: 1;
+  }
+}

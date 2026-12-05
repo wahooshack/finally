@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import ClassVar, Literal
+
+FeedStatus = Literal["starting", "healthy", "degraded"]
+MarketMode = Literal["simulator", "massive"]
 
 
 class MarketDataSource(ABC):
@@ -14,13 +18,16 @@ class MarketDataSource(ABC):
 
     Lifecycle:
         source = create_market_data_source(cache)
+        await source.add_ticker("TSLA")  # allowed before start()
         await source.start(["AAPL", "GOOGL", ...])
         # ... app runs ...
-        await source.add_ticker("TSLA")
+        await source.add_ticker("NVDA")
         await source.remove_ticker("GOOGL")
         # ... app shutting down ...
         await source.stop()
     """
+
+    market_mode: ClassVar[MarketMode]
 
     @abstractmethod
     async def start(self, tickers: list[str]) -> None:
@@ -55,3 +62,8 @@ class MarketDataSource(ABC):
     @abstractmethod
     def get_tickers(self) -> list[str]:
         """Return the current list of actively tracked tickers."""
+
+    @property
+    @abstractmethod
+    def feed_status(self) -> FeedStatus:
+        """Provider condition, independent of any browser's SSE connection."""

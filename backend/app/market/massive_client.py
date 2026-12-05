@@ -12,7 +12,7 @@ from massive.exceptions import BadResponse
 from massive.rest.models import SnapshotMarketType, TickerSnapshot
 
 from .cache import PriceCache
-from .interface import MarketDataSource
+from .interface import FeedStatus, MarketDataSource
 
 logger = logging.getLogger(__name__)
 
@@ -67,12 +67,15 @@ class MassiveDataSource(MarketDataSource):
       - Paid tiers: snapshot every 15s (default) or faster
     """
 
+    market_mode = "massive"
+
     def __init__(
         self,
         api_key: str,
         price_cache: PriceCache,
         poll_interval: float = 15.0,
     ) -> None:
+        self._status: FeedStatus = "starting"
         self._api_key = api_key
         self._cache = price_cache
         self._interval = poll_interval
@@ -122,6 +125,10 @@ class MassiveDataSource(MarketDataSource):
     def get_tickers(self) -> list[str]:
         return list(self._tickers)
 
+    @property
+    def feed_status(self) -> FeedStatus:
+        return self._status
+
     # --- Internal ---
 
     async def _poll_loop(self) -> None:
@@ -133,7 +140,10 @@ class MassiveDataSource(MarketDataSource):
     async def _poll_once(self) -> None:
         """Execute one poll cycle: fetch snapshots, update cache."""
         tickers = list(self._tickers)  # immutable request set for this poll
-        if not tickers or not self._client:
+        if not self._client:
+            return
+        if not tickers:
+            self._status = "healthy"  # nothing to fetch, and an empty request would fetch every stock
             return
 
         try:
@@ -147,19 +157,22 @@ class MassiveDataSource(MarketDataSource):
             if "NOT_AUTHORIZED" in str(e) and not self._eod_mode:
                 self._enter_eod_mode()
             else:
+                self._status = "degraded"
                 logger.error("Massive poll failed: %s", e)
             return
         except Exception as e:
             # Don't re-raise — the loop will retry on the next interval.
             # Common failures: 401 (bad key), 429 (rate limit), network errors.
+            self._status = "degraded"
             logger.error("Massive poll failed: %s", e)
             return
+        self._status = "healthy"
 
         # Tickers removed while the request was in flight must not be re-cached
         current = set(self._tickers)
         processed = 0
-        for ticker, (price, timestamp) in quotes.items():
-            if ticker in current and self._cache.update(ticker=ticker, price=price, timestamp=timestamp):
+        for ticker, (price, quoted_at) in quotes.items():
+            if ticker in current and self._cache.update(ticker=ticker, price=price, quoted_at=quoted_at):
                 processed += 1
         logger.debug("Massive poll: updated %d/%d tickers", processed, len(tickers))
 
