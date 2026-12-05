@@ -47,25 +47,25 @@ class Plan(BaseModel):
     actions: list[Action]
 
 
-class InvalidPlan(Exception):
+class InvalidPlanError(Exception):
     """The model's output is not a usable plan; nothing may execute."""
 
 
 def _bounded(action: Action) -> Action:
     """Return the action with its ticker normalized, or raise when a bound is broken."""
     if isinstance(action, Trade) and not (math.isfinite(action.quantity) and 0 < action.quantity <= MAX_QUANTITY):
-        raise InvalidPlan(f"quantity out of range: {action.quantity}")
+        raise InvalidPlanError(f"quantity out of range: {action.quantity}")
     return action.model_copy(update={"ticker": normalize_ticker(action.ticker)})
 
 
 def parse_plan(raw: str) -> Plan:
-    """Parse and bound the model output; any failure raises InvalidPlan."""
+    """Parse and bound the model output; any failure raises InvalidPlanError."""
     try:
         plan = Plan.model_validate_json(raw, strict=True)
         if len(plan.actions) > MAX_ACTIONS:
-            raise InvalidPlan(f"{len(plan.actions)} actions")
+            raise InvalidPlanError(f"{len(plan.actions)} actions")
         if len(plan.message) > MAX_MESSAGE:
-            raise InvalidPlan("message too long")
+            raise InvalidPlanError("message too long")
         return plan.model_copy(update={"actions": [_bounded(a) for a in plan.actions]})
     except (ValidationError, ValueError) as error:
-        raise InvalidPlan(str(error)) from error
+        raise InvalidPlanError(str(error)) from error

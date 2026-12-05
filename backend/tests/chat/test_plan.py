@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from app.chat.plan import InvalidPlan, Plan, parse_plan
+from app.chat.plan import InvalidPlanError, Plan, parse_plan
 
 EXAMPLE = {
     "message": "I propose selling AAPL before buying MSFT.",
@@ -58,7 +58,7 @@ def trade(quantity):
     ],
 )
 def test_invalid_plans_raise(raw):
-    with pytest.raises(InvalidPlan):
+    with pytest.raises(InvalidPlanError):
         parse_plan(raw)
 
 
